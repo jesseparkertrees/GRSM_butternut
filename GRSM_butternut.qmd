@@ -1,0 +1,1601 @@
+---
+title: "GRSM_Butternut_JesseParker"
+subtitle: "Fundamentals of Biological Data Analysis AUT 2026 Final Project" 
+author: "Jesse Parker"
+format: 
+  html:
+    fig-width: 8
+    fig-height: 5
+    fig-dpi: 300
+self-contained: true
+editor: visual
+editor_options: 
+  chunk_output_type: console
+bibliography: references.bib
+execute:
+  message: false
+  warning: false
+---
+
+## Biological Background
+
+*Summarize the system and the problem you are studying. Provide references that you learned from, that you would want to include in your thesis. Explain the main questions*
+
+The proposed project pertains to the health of a threatened tree species native to eastern North America known as the “butternut” (Juglans cinerea). This tree species has been decimated by a putatively introduced fungal pathogen known as “butternut canker” (Ophiognomonia clavigignenti-juglandacearum), first documented in North America in 1967 [@broders2015]. This pathogen infects the bark and underlying cambium of the tree, creating visible “cankers” that spread along the bole of the tree [@broders2011; @nair1979]. As canker prevalence increases, the transport of water and nutrients is impeded (“girdling”), resulting in the gradual death of branches and eventually the tree [@broders2015; @clark2008]. Because of the slow acting nature of the pathogen, general rarity of butternuts on the landscape, and the dearth of long-term studies of butternut populations, little is known about the relationship between the progression of the disease, metrics of tree health, mortality, and environmental factors.
+
+The broad knowledge gaps that this study aims to contribute to are: Are butternuts persisting and regenerating in natural landscapes? Are mortality rates declining, remaining stable, or increasing? Does susceptibility to canker vary with size or age class? Are standardized measures of health (including quantitative and qualitative measures of canker prevalence and general tree health) correlated with long-term survival/ mortality?
+
+## The Data
+
+*Describe the data set you are using, including how it was measured. Describe all the variables and the challenges in their collection, e.g. were any observations not available or unreliable. Load the data set in the chunk(s) below and print out a few rows, or if you were unable to obtain all your data, include the code to generate a (fake) data set.*
+
+The study area is the Great Smoky Mountains National Park located in Tennessee and North Carolina, USA. The dataset I will be working with consists of two sampling “events”. The first is an extensive field survey conducted by National Park Service staff in 2010 of all known butternut trees (n=204) occurring in the study area [@parks2013; @parks2014]. For each tree, the researchers collected a suite of data points pertaining to the size, health, and location of the tree [described in @parks2013]. Variables collected that are relevant to this analysis are: GPS coordinates, diameter breast height (continuous, numeric), canopy position (categorical, visually scored), vigor class (ordinal categorical, directly related to the visually scored percent dieback of the tree crown), percent live crown (numeric, visually scored percentage of total tree height with live foliage), percent girdle (numeric, visually scored percent of the circumference in the lower 1.4 meters of the tree containing active cankers), and the presence of epicormic sprouts (binary, presence/ absence).
+
+In the summer of 2026, I conducted the second sampling event, surveying 10 separate watersheds for the presence of butternuts and revisiting 171 of the original 204 butternuts that were surveyed in 2010. Of these 171 trees, I could not locate 45 trees. Given the high accuracy of the geographic coordinates and the relative ease of locating these trees if present, trees that I failed to find after a reasonable search effort were presumed dead. For the 126 trees that were successfully located, I collected identical data as the 2010 study.
+
+I also documented an additional 131 seedlings and saplings in these populations and collected densiometer readings (a measure of light availability) where successful regeneration was found.
+
+Additionally, using the field-collected GPS coordinates for each tree, I extracted values for environmental variables obtained from public datasets. These included topographic wetness index (10m resolution) [@colson2014twi], bioclimatic variables (1km resolution) [@hijmans], soil variables (pH, total nitrogen, and organic carbon density; 1km resolution) [@hijmans2024; @poggio2021], tree canopy cover (30m resolution), and distance to forest edge (30m resolution) [@dewitz2021].
+
+Before analyzing this data, I will first need to perform some data wrangling and cleaning steps. This will consist of merging the 2010 and 2026 datasets, verifying that the variables are named consistently and assigned to the correct data types (numeric, factor, etc.), removing some missing or erroneous data, and creating a long format dataframe for subsequent analyses.
+
+## Pipeline for cleaning and processing the data:
+
+### Load all packages
+
+```{r}
+#| echo: true
+#| output: false
+
+# Load Packages
+library(tidyverse)
+library(terra)
+library(dbscan)
+library(sf)
+library(kableExtra)
+library(ggspatial)
+library(prettymapr)
+library(ggpp)
+library(performance)
+library(ggeffects)
+```
+
+### Read in data and format
+
+```{r}
+## Read and clean 2026 data
+jpdat<-read.csv("../JP_GRSM_data_625.csv")
+jpdat <- jpdat %>% filter(spp=='JC', Index!='', !is.na(Index))
+jpdat <- jpdat %>%
+  mutate(
+    vigor_class = case_when(
+      perc_dieback %in% c("down", "presumed_dead_and_down") ~ 7,
+      as.numeric(perc_dieback) == 0 ~ 1,
+      between(as.numeric(perc_dieback), 1, 25) ~ 2,
+      between(as.numeric(perc_dieback), 26, 50) ~ 3,
+      between(as.numeric(perc_dieback), 51, 75) ~ 4,
+      between(as.numeric(perc_dieback), 76, 99) ~ 5,
+      as.numeric(perc_dieback) == 100 ~ 6,
+      TRUE ~ NA_real_
+    )
+  ) %>% relocate(vigor_class, .before = 8)
+
+## Read 2010 data
+apdat<-read.csv("../BnutForHoban.csv")
+
+## Join the 2010 and 2026 datasets
+dat_join<-left_join(jpdat, apdat, by="AP_ID", suffix = c("2026","2010"))
+
+## Make sure relevant columns have the correct class
+dat_join2 <- dat_join %>% 
+  mutate(DBH_cm_mod2010 = as.numeric(DBH_cm_mod2010),
+         DBH_cm_mod2010 = na_if(DBH_cm_mod2010, -1),
+         DBH_cm_mod2026 = as.numeric(DBH_cm_mod2026),
+         DBH_cm_mod2026 = na_if(DBH_cm_mod2026, -1),
+         vigor_class2026 = as.factor(vigor_class2026),
+         vigor_class2010 = as.factor(vigor_class2010),
+         x=ifelse(is.na(x2026),x2010, x2026),
+         y=ifelse(is.na(y2026),y2010, y2026),
+         perc_dieback_edit=as.numeric(ifelse(perc_dieback=="presumed_dead_and_down" |perc_dieback== "down", 100, perc_dieback)),
+         dead = ifelse(perc_dieback_edit == 100, 1, 0 ))
+
+## Reclass the Canopy Position column
+dat_join3<-dat_join2 %>% mutate(
+  perc_gird2010 = as.numeric(ifelse(perc_gird2010=="<10",5,perc_gird2010)),
+  canopy_pos_edit2026 = as.factor(ifelse(canopy_pos2026 == "D", 1, 
+                                         ifelse(canopy_pos2026 == "C", 2, 
+                                                ifelse(canopy_pos2026 == "I", 3, 
+                                                       ifelse(canopy_pos2026 == "S", 4, 
+                                                              ifelse(canopy_pos2026 == "broken top" | canopy_pos2026 == "dead standing" | canopy_pos2026 == "dead" | canopy_pos2026 == "down" | canopy_pos2026 == "not found",NA,NA)))))),
+  canopy_pos_edit2010 = as.factor(ifelse(canopy_pos2010 == "D", 1, 
+                                         ifelse(canopy_pos2010 == "C", 2, 
+                                                ifelse(canopy_pos2010 == "I", 3, 
+                                                       ifelse(canopy_pos2010 == "S", 4,NA))))
+  )
+)
+dat_join3 <- dat_join3 |> mutate(seedling=as.factor(ifelse(is.na(seedling.lessThan20cm.),0,1)))
+```
+
+```{r}
+#| output: false
+#| echo: false
+#| eval: false
+
+#Extract environmental variables (skip)
+library(terra)
+library(usdm)
+library(ggplot2)
+library(grid)
+library(geodata)
+## create 10km buffer around points
+colnames(dat_join3)
+coords<-dat_join3 %>% select("Index","y","x")
+dat<-vect(coords, crs='epsg:4326', c('x','y'))
+dat$Index
+plot(dat)
+buffer<-buffer(dat, width=10000, )
+extent<-ext(buffer)
+
+#path to environmental datasets
+envpath<-"C:/Users/USER/Documents/JUGCIN_git_externalFiles/"
+## download worldclim data using geodata package
+#worldclim_global(var='bio', path=envpath, version="2.1", res=0.5)
+rasterpath<-paste0(envpath,"climate/wc2.1_30s/")
+files <- list.files(path=rasterpath, pattern = "^wc2\\.1.*\\.tif$", full.names = TRUE)
+bio_stack <- rast(files)
+
+## get soils data
+#soil_world(var=c("phh2o", "nitrogen","ocd"),depth=5, path=envpath)
+files<-list.files(paste0(envpath, "soil_world"), full.names = TRUE)
+soil<-rast(files)
+
+## crop and combine bioclim and soils data 
+stack1_buf<-crop(bio_stack, buffer,mask=TRUE)
+soil_buf<-crop(soil, buffer, mask=TRUE)
+stack<-c(stack1_buf,soil_buf)
+par(mfrow=c(1,1))
+plot(stack$wc2.1_30s_bio_1)
+points(dat)
+plot(stack$`phh2o_0-5cm`)
+points(dat)
+
+## extract values
+extract_locs<-terra::extract(stack, dat)
+dim(extract_locs)
+colnames(extract_locs)
+head(extract_locs)
+
+# get dist to forest edge: downloaded from <https://www.sciencebase.gov/catalog/item/5540e3fce4b0a658d79395fe> and merged in arcGIS pro
+foredge<-rast("C:/Users/USER/Documents/JUGCIN_git_externalFiles/foredge_merge/foredge_merge.tif")
+projNetwork(TRUE)
+dat_proj <- project(dat,foredge, transOpts = "ALLOW_BALLPARK=YES")
+extract_foredge<-terra::extract(foredge, dat_proj)
+colnames(extract_foredge)[2]<-"ForestEdge_30m"
+
+#get tree canopy cover
+tcc<-rast("C:/Users/USER/Documents/JUGCIN_git_externalFiles/nlcd_tcc_conus_wgs84_v2023-5_19850101_19851231.tif")
+summary(tcc)
+dat_proj2<-project(dat,tcc)
+extract_tcc<-terra::extract(tcc, dat_proj2)%>% as.data.frame()
+extract_tcc$category<-as.numeric(extract_tcc$category)
+colnames(extract_tcc)[2]<-"TreeCanopyCover"
+summary(extract_tcc$TreeCanopyCover)
+
+# aggregate (average) TCC over 1 and 5km to get landscape level effect
+tcc_1km<-aggregate(tcc, fact=33, fun='mean')
+extract_tcc_1km<-terra::extract(tcc_1km, dat_proj2)%>% as.data.frame()
+extract_tcc_1km$category<-as.numeric(extract_tcc_1km$category)
+colnames(extract_tcc_1km)[2]<-"TreeCanopyCover_1km"
+summary(extract_tcc_1km$TreeCanopyCover_1km)
+
+tcc_5km<-aggregate(tcc, fact=167, fun='mean')
+extract_tcc_5km<-terra::extract(tcc_5km, dat_proj2)%>% as.data.frame()
+extract_tcc_5km$category<-as.numeric(extract_tcc_5km$category)
+colnames(extract_tcc_5km)[2]<-"TreeCanopyCover_5km"
+summary(extract_tcc_5km$TreeCanopyCover_5km)
+
+twi <- rast("C:/Users/USER/Downloads/TWI10M/TWI10M.asc")
+crs(twi) <- "EPSG:26917"   # replace with the correct EPSG code
+dat_proj2 <- project(dat,twi, transOpts = "ALLOW_BALLPARK=YES")
+plot(twi)
+points(dat_proj2)
+extract_twi<-terra::extract(twi, dat_proj2)
+
+allex<-cbind(extract_locs, extract_foredge$ForestEdge_30m, extract_tcc$TreeCanopyCover,extract_tcc_1km$TreeCanopyCover_1km,extract_tcc_5km$TreeCanopyCover_5km, extract_twi$TWI10M)
+colnames(allex)
+colnames(allex)[21]<-"nit"
+colnames(allex)[22]<-"ocd"
+colnames(allex)[23]<-"ph"
+
+colnames(allex)[24]<-"ForestEdge_30m"
+colnames(allex)[25]<-"TCC"
+colnames(allex)[26]<-"TCC_1km"
+colnames(allex)[27]<-"TCC_5km"
+colnames(allex)[28]<-"TWI10M"
+
+envdata<-cbind(dat_join3$Index, allex) %>% rename(Index="dat_join3$Index")
+colnames(envdata)
+write_csv(envdata,"envdata.csv")
+```
+
+Import environmental data and join to data:
+
+```{r}
+#| output: false
+#| echo: true
+#| eval: true
+envdata<-read_csv("../envdata.csv", )
+dat_join3<-left_join(dat_join3,envdata, by="Index")
+```
+
+Group the trees into spatial clusters by location using the *dbscan* package [@hahsler2017]:
+
+```{r}
+## Convert points into sf object
+coords <- dat_join3 %>% select("Index","y","x", "seedling") |> vect(crs='epsg:4326', c('x','y'))
+pts <- st_as_sf(coords, coords = c("x", "y"), crs = 4326)
+pts_proj <- st_transform(pts, 3857)
+coords_proj <- st_coordinates(pts_proj)
+
+## Create spatial clusters
+cl <- dbscan(coords_proj, eps = 5000, minPts = 1)
+
+pts_proj$cluster <- as.factor(cl$cluster)
+#sum(dat_join3$Index == pts_proj$Index) == length(dat_join3$Index)
+dat_join3$cluster <- pts_proj$cluster
+dat_join3 <- dat_join3 %>%
+  add_count(cluster, name = "pop_size") 
+dat_join3 <- dat_join3 %>%
+  add_count(cluster, wt = seedling.lessThan20cm., name="seedlings_per_clust")
+
+
+coords <- dat_join3 %>%
+  select(Index, y, x, cluster, pop_size, seedlings_per_clust, seedling) |>
+  vect(crs = 'epsg:4326', c('x', 'y'))
+pts <- st_as_sf(coords, coords = c("x", "y"), crs = 4326)
+
+cluster_labels <- pts %>%
+  group_by(cluster) %>%
+  summarise(seedlings_per_clust = first(seedlings_per_clust),
+            geometry = st_centroid(st_union(geometry)),
+            .groups = "drop")
+
+
+```
+
+Preview the wide format data:
+
+```{r}
+dat_join3[1:5,] |> 
+  kable(digits=2)  |> 
+  kable_styling(latex_options = "scale_down")
+```
+
+Plot a map of the sampling sites revisited in 2026:
+
+```{r}
+ggplot() +
+  annotation_map_tile(
+    type = "thunderforestlandscape",
+    zoom = 10,
+    cachedir = "tile_cache"
+  ) +
+  geom_sf(data = pts, aes(color = cluster), size = 2, alpha = 0.5) +
+  scale_color_viridis_d(option = "turbo") +
+  geom_sf_text(
+    data = cluster_labels,
+    aes(label = cluster),
+    size = 3,
+    vjust = -1
+  ) +
+  labs(
+    title = "",
+    x = "Longitude",
+    y = "Latitude",
+    caption = "Figure 1. Tree Spatial Clusters"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text = element_text(color = "black"),
+    plot.title = element_text(face = "bold", hjust = 0.5, size = rel(1.2)),
+    plot.caption = element_text(
+      hjust = 0,
+      size = rel(1.2),   # matches default plot.title scale (1.2x base_size)
+      face = "bold",    # remove face = "bold" if you only want equal size, not weight
+      color = "black"
+    ),
+    plot.caption.position = "plot",
+    legend.position = "right"
+  )
+```
+
+## Methods
+
+*Describe the questions you posed and the methods used to address them. State the assumptions underlying the methods (e.g. normal distribution of residuals in most parametric tests and linear regressions) and demonstrate or discuss whether they are satisfied by your data, for example by visualizing the data in some form.*
+
+The key questions I aim to address with this project include: What percentage of the trees surveyed in 2010 have died? What are the population level mortality rates and are the populations different from each other? How has the demography of these populations shifted through time (are the mean ages, approximated by DBH, different? Are the distributions of the size classes different?)? Are the health metrics (percent girdle, vigor class) that were collected in 2010 predictive of mortality? Are certain health metrics more closely correlated with mortality? Are any landscape factors (elevation, topographic position, topographic wetness, etc.) correlated with the health and survival of populations?
+
+--- Next, I will create some tables that summarize mortality and average health and environmental metrics over each population. I will then perform ANOVA tests to determine whether mortality and health varies between populations. Using the terra and ggplot packages, I will create several plots displaying the size of populations, amount of regeneration, size class distributions, and health measures plotted in geographic space. I will create plots of the size class distributions between the two sampling events and perform a K-S test to assess if the distributions are different.
+
+A variety of t tests will be performed to assess if paired measures of health changed between the sampling events. I will also use generalized linear models with mortality (binary variable) as the response and health and environmental variables as predictors to evaluate the relative contributions of health and environmental factors to mortality. To identify the best model, I will perform model selection using a Bayesian framework. Lastly, I will look at the densiometer data to quantify the types of light environments where seedlings are found (with the hypothesis that they will only be in high light environments).
+
+The output of this work will be a variety of tables, maps, and graphs adding to our limited understanding of butternut health in the Great Smoky Mountains National Park. I will create a quarto document with all code and figures that can be used to analyze similar data collected at other sites. The results of these analyses will be shared back with resource management staff at the National Park Service to make management recommendations for the conservation of this species.
+
+## Results 1: Produce figures or tables
+
+### Part 1: How has mortality varied across size class?
+
+Filter to only trees sampled in both years:
+
+```{r}
+dat_join3_both <- dat_join3 %>% filter(!is.na(AP_ID), AP_ID!="")
+```
+
+How many trees were visited twice (including those that were searched for but not found)?
+
+```{r}
+length(dat_join3_both$Index)
+```
+
+How many of these trees were already dead when surveyed in 2010?
+
+```{r}
+sum(dat_join3_both$vigor_class2010 == 6 | dat_join3_both$vigor_class2010 == 7)
+```
+
+How many trees died between 2010 and 2026?
+
+```{r}
+dat_join3_both_fil<-dat_join3_both %>% filter(vigor_class2010 != 6, vigor_class2010 != 7)
+sum(dat_join3_both_fil$dead)
+```
+
+How many of these were "not found" as opposed to found and confirmed dead?
+
+```{r}
+sum(dat_join3_both_fil$JP_GPS_ID=="not found") #number of these that were "not found" (as opposed to found and confirmed dead)
+```
+
+What is the percent mortality for all trees?
+
+```{r}
+round(((sum(dat_join3_both_fil$dead)/length(dat_join3_both_fil$dead))*100), digits=4)
+```
+
+What percent of trees have died more generally (including trees that were already dead when surveyed in 2010)
+
+```{r}
+round((sum(dat_join3_both$dead)/length(dat_join3_both$dead))*100, digits=4)
+```
+
+### Part 2: How has mortality varied across size class?
+
+Create bar plot of mortality rate by diameter size class:
+
+```{r}
+dat_summary <- dat_join3_both_fil %>% 
+  mutate(
+      dbh_class = cut(
+      DBH_cm_mod2010, 
+      breaks = seq(0, 90, by = 5), 
+      include.lowest = TRUE,
+      right = FALSE
+    )
+  ) %>% 
+  group_by(dbh_class) %>% 
+  summarise(
+    total_trees = n(),
+    dead_trees = sum(dead == 1, na.rm = TRUE),
+    mortality_rate = mean(dead == 1, na.rm = TRUE)
+  )
+ggplot(
+  dat_summary,
+  aes(x = dbh_class, y = mortality_rate * 100, label = total_trees)
+) +
+  geom_col(fill = "gray20") +
+  geom_text(
+    aes(color = "Label: Total trees in class (n)"),
+    vjust = -0.5,
+    size = 3.8,
+    show.legend = TRUE
+  ) +
+  scale_color_manual(values = c("Label: Total trees in class (n)" = "black")) +
+  guides(
+    color = guide_legend(
+      title = NULL,
+      override.aes = list(label = "", size = 5)
+    )
+  ) +
+  labs(
+    title = "",
+    y = "Percentage Mortality",
+    x = "Diameter Size Class",
+    caption = "Figure 2. Mortality rate for diameter classes (5cm increments)"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text = element_text(color = "black", size=8),
+    plot.title = element_text(face = "bold", hjust = 0.5, size = rel(1.2)),
+    plot.caption = element_text(
+      hjust = 0,
+      size = rel(1.2),
+      face = "bold",
+      color = "black"
+    ),
+    plot.caption.position = "plot",
+    legend.position = "bottom")
+```
+
+Try a different size class bin
+
+```{r}
+dat_summary2 <- dat_join3_both_fil %>% 
+  mutate(
+      dbh_class = cut(
+      DBH_cm_mod2010, 
+      breaks = seq(0, 90, by = 10), 
+      include.lowest = TRUE,
+      right = FALSE
+    )
+  ) %>% 
+  group_by(dbh_class) %>% 
+  summarise(
+    total_trees = n(),
+    dead_trees = sum(dead == 1, na.rm = TRUE),
+    mortality_rate = mean(dead == 1, na.rm = TRUE) # optional proportion
+  )
+ggplot(
+  dat_summary2,
+  aes(x = dbh_class, y = mortality_rate * 100, label = total_trees)
+) +
+  geom_col(fill = "gray20") +
+  geom_text(
+    aes(color = "Label: Total trees in class (n)"),
+    vjust = -0.5,
+    size = 3.8,
+    show.legend = TRUE
+  ) +
+  scale_color_manual(values = c("Label: Total trees in class (n)" = "black")) +
+  guides(
+    color = guide_legend(
+      title = NULL,
+      override.aes = list(label = "", size = 5)
+    )
+  ) +
+  labs(
+    title = "",
+    y = "Percentage Mortality",
+    x = "Diameter Size Class",
+    caption = "Figure 3. Mortality rate for diameter classes (10cm increments)"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text = element_text(color = "black", size=8),
+    plot.title = element_text(face = "bold", hjust = 0.5, size = rel(1.2)),
+    plot.caption = element_text(
+      hjust = 0,
+      size = rel(1.2),
+      face = "bold",
+      color = "black"
+    ),
+    plot.caption.position = "plot",
+    legend.position = "bottom")
+```
+
+### Part 3: How do the size class distributions differ between 2010 and 2026?
+
+Plot histogram of trees in diameter size classes:
+
+```{r}
+# convert to long format
+dat_long <- dat_join3 %>% select(-c(x2026,y2026,x2010,y2010)) %>%
+  pivot_longer(
+    cols = matches("2010$|2026$"),
+    names_to = c(".value", "year"),
+    names_pattern = "(.*)(2010|2026)"
+  ) |> 
+  mutate(year=as.factor(year),
+         dead=as.factor(dead))
+
+my_colors <- c(
+  "2026" = "yellow",
+  "2010" = "purple"
+)
+ggplot(dat_long, aes(x = DBH_cm_mod, fill = year)) +
+  geom_histogram(
+    alpha = 0.5,
+    position = "identity",
+    bins = 20,
+    color = "black"
+  ) +
+  scale_fill_manual(values = my_colors, name = "Year") +
+  labs(
+    title = "",
+    x = "DBH (cm)",
+    y = "Count",
+    caption = "Figure 4. Histogram of Diameter Size Class"
+  ) +
+  scale_x_continuous(n.breaks = 10)+
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text = element_text(color = "black", size=8),
+    plot.title = element_text(face = "bold", hjust = 0.5, size = rel(1.2)),
+    plot.caption = element_text(
+      hjust = 0,
+      size = rel(1.2),
+      face = "bold",
+      color = "black"
+    ),
+    plot.caption.position = "plot",
+    legend.position = "bottom")
+```
+
+Plot again with smaller bins:
+
+```{r}
+ggplot(dat_long, aes(x = DBH_cm_mod, fill = year)) +
+  geom_histogram(
+    alpha = 0.5,
+    position = "identity",
+    bins = 80,
+    color = "black"
+  ) +
+  scale_fill_manual(values = my_colors, name = "Year") +
+  labs(
+    title = "",
+    x = "DBH (cm)",
+    y = "Count",
+    caption = "Figure 5. Histogram of Diameter Size Class (smaller bins)"
+  ) +
+  scale_x_continuous(n.breaks = 10)+
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text = element_text(color = "black", size=8),
+    plot.title = element_text(face = "bold", hjust = 0.5, size = rel(1.2)),
+    plot.caption = element_text(
+      hjust = 0,
+      size = rel(1.2),
+      face = "bold",
+      color = "black"
+    ),
+    plot.caption.position = "plot",
+    legend.position = "bottom")
+```
+
+You can see here that there is a sharp decline in regeneration, from zero to 15cm DBH with an obvious bottleneck in the 10-20cm size class. While regeneration is occurring (evidenced by the large number of seedlings in 2026), few of these seedlings are surviving.
+
+### Part 4: How do the populations ("clusters") differ in mortality rate, health, environmental variables, regeneration, etc.?
+
+```{r}
+dat_long2 <- dat_join3_both_fil %>% select(-c(x2026,y2026,x2010,y2010)) %>%
+  pivot_longer(
+    cols = matches("2010$|2026$"),
+    names_to = c(".value", "year"),
+    names_pattern = "(.*)(2010|2026)"
+  ) |> 
+  mutate(year=as.factor(year),
+         dead=as.factor(dead))
+
+pop_summary2 <- dat_long2 %>%
+  filter(!(year == "2010" & is.na(AP_ID))) %>%
+  group_by(year, cluster) %>%
+  summarise(
+    n_trees = n(),
+    n_dead  = sum(dead == "1", na.rm = TRUE),
+    across(
+      c(DBH_cm_mod, vigor_class, perc_live_crown, perc_gird,
+        cankers_below_DBH, perc_dieback_edit, canopy_pos_edit),
+      list(mean = ~ mean(as.numeric(.x), na.rm = TRUE),
+           n    = ~ sum(!is.na(.x))),
+      .names = "{.col}_{.fn}"
+    ),
+    .groups = "drop"
+  )
+
+pop_wide2 <- pop_summary2 %>%
+  tidyr::pivot_wider(
+    names_from  = year,
+    values_from = -c(cluster, year),
+    names_glue  = "{.value}_{year}"
+  ) %>% select(-c(n_dead_2010, perc_dieback_edit_n_2010, perc_dieback_edit_mean_2010)) |> 
+  mutate(mortality = n_dead_2026/n_trees_2010)
+
+pts2 <- dat_join3_both_fil |>
+  st_as_sf(coords = c("x", "y"), crs = 4326) |>
+  left_join(pop_wide2 |> select(cluster, mortality, n_trees_2010), by = "cluster")
+
+cent <- pts2 |>
+  group_by(cluster, mortality, n_trees_2010) |>
+  summarise(geometry = st_centroid(st_union(geometry)), .groups = "drop")
+dat_long <- dat_join3 %>% select(-c(x2026,y2026,x2010,y2010)) %>%
+  pivot_longer(
+    cols = matches("2010$|2026$"),
+    names_to = c(".value", "year"),
+    names_pattern = "(.*)(2010|2026)"
+  ) |> 
+  mutate(year=as.factor(year),
+         dead=as.factor(dead))
+dat_long$vigor_class_num<-as.numeric(dat_long$vigor_class)
+
+demog_summary <- dat_long %>%
+  filter(!(year == "2010" & is.na(AP_ID))) %>%
+  group_by(cluster, year) %>%
+  summarise(
+    n_trees = n(),
+    n_dead  = sum(dead == "1", na.rm = TRUE),
+    n_seedling = sum(seedling == "1", na.rm = TRUE),
+    DBH_cm_mod_mean = mean(DBH_cm_mod, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+env_summary <- dat_long %>%
+  filter(year == "2026") %>%
+  group_by(cluster) %>%
+  summarise(
+    across(
+      c(wc2.1_30s_bio_6, wc2.1_30s_bio_15, nit, ocd, ph, 
+        ForestEdge_30m, TCC, TCC_1km, TCC_5km, 
+        TWI10M.y, grsmdem, grsmslopep, grsmtpi10, ),
+      ~ mean(.x, na.rm = TRUE),
+      .names = "{.col}_mean"
+    ),
+    .groups = "drop"
+  )
+
+pop_summary <- demog_summary %>%
+  left_join(env_summary, by = "cluster")
+
+pop_wide <- pop_summary %>%
+  pivot_wider(
+    names_from = year,
+    values_from = c(n_trees, n_dead, n_seedling, DBH_cm_mod_mean),
+    names_glue = "{.value}_{year}"
+  )
+pop_wide1<-left_join(pop_wide,pop_wide2, by="cluster", suffix = c("ALL","PAIRED"))
+pop_wide2<-pop_wide1 |> select(cluster, n_seedling_2026,mortality, n_trees_2010PAIRED, n_dead_2026PAIRED, n_trees_2026ALL,  DBH_cm_mod_mean_2010ALL, DBH_cm_mod_mean_2026ALL, vigor_class_mean_2010, vigor_class_mean_2026, perc_live_crown_mean_2010, perc_live_crown_mean_2026, perc_gird_mean_2010, perc_gird_mean_2026, canopy_pos_edit_mean_2010,canopy_pos_edit_mean_2026,wc2.1_30s_bio_6_mean, wc2.1_30s_bio_15_mean,nit_mean,ocd_mean,ph_mean,ForestEdge_30m_mean,TCC_mean,TCC_1km_mean,TCC_5km_mean,TWI10M.y_mean,grsmdem_mean,grsmslopep_mean,grsmtpi10_mean) %>% rename(mortality_2010to2026=mortality)
+
+pop_wide3<- pop_wide2 |> filter(n_trees_2026ALL>2)
+```
+
+Plot mortality by cluster on map:
+
+```{r}
+ggplot() + 
+  annotation_map_tile(
+    type = 'thunderforestoutdoors',
+    zoom = 10,
+    cachedir = "tile_cache") +
+  geom_sf(data = pts, color = "grey70", size = 1) +
+  geom_sf(data = cent, aes(fill = mortality, size = n_trees_2010),
+          shape = 21, color = "black", stroke = 0.6) +
+  geom_sf_text(data = cent, aes(label = round(mortality, 2)), vjust=2, hjust = 0.5, size = 4) +
+  scale_fill_viridis_c(option = "inferno", name = "Percent Mortality\n2010-2026",
+                       labels = scales::percent, limits = c(0, 1)) +
+  scale_size_continuous(range = c(2, 8), name = "Number of trees\n(2010)") +
+  labs(
+    title = "",
+    x = "Longitude",
+    y = "Latitude",
+    caption = "Figure 6. Cluster mortality, 2010–2026"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    legend.position = "right",
+    legend.box = "vertical",
+    legend.margin = margin(0, 0, 0, 0),
+    legend.key.size = unit(0.4, "cm"),
+    legend.title = element_text(size = 9, face = "bold"),
+    legend.text = element_text(size = 8),
+    plot.margin = margin(5, 5, 5, 5),
+    plot.caption = element_text(
+      hjust = 0,
+      size = rel(1.2),
+      face = "bold",
+      color = "black"
+    ),
+    plot.caption.position = "plot",
+  )
+```
+
+Generate population level summary table:
+
+```{r}
+#| label: tbl-full
+#| tbl-cap: "Population Level Summary"
+pop_wide3 %>%
+  kable(digits=2) %>%
+  kable_styling(latex_options = "scale_down")
+```
+
+Plot seedling regeneration map
+
+```{r}
+ggplot() +
+  annotation_map_tile(
+    type = 'thunderforestlandscape',
+    zoom = 10,
+    cachedir = "tile_cache") +
+  geom_sf(data = pts, aes(color = seedling), size = 2, alpha = 0.5) +
+  scale_color_manual(values = c("red", "blue"), name = "Seedling") +
+  geom_sf_text(data = cluster_labels,
+               aes(label = seedlings_per_clust),
+               size = 3, vjust = -1) +
+  labs(
+    title = "",
+    x = "Longitude",
+    y = "Latitude",
+    caption = "Figure 7. Map of Seedlings"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.caption = element_text(
+      hjust = 0,
+      size = rel(1.2),
+      face = "bold",
+      color = "black"
+    ),
+    plot.caption.position = "plot",
+    axis.text = element_text(color = "black"),
+    plot.title = element_text(face = "bold", hjust = 0.5, ),
+    legend.position = "right")
+```
+
+Plot population level size class distributions and variable means:
+
+```{r}
+#| column: page
+#| out-width: "100%"
+#| fig-width: 12
+#| fig-height: 12
+
+plot <- ggplot(dat_long, aes(x = DBH_cm_mod, fill = year)) +
+  geom_histogram(
+    alpha = 0.5,
+    position = "identity",
+    bins = 20,
+    color = "black"
+  ) +
+  facet_wrap(~ cluster, ncol = 5) +
+  scale_fill_manual(values = my_colors, name = "Year") +
+  labs(title = "", x = "DBH (cm)", y = "Count", caption = "Figure 9. Size class histogram and variable means by population") +
+  theme_minimal(base_size = 14) +
+  theme(
+    panel.grid.minor = element_blank(),
+    axis.title = element_text(face = "bold"),
+    axis.text = element_text(color = "black"),
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    legend.position = "bottom",
+    legend.title = element_text(face = "bold"),
+    strip.text = element_text(face = "bold"),
+    plot.caption = element_text(
+      hjust = 0,
+      size = rel(1.2),
+      face = "bold",
+      color = "black"),
+    plot.caption.position = "plot") +
+  scale_x_continuous(n.breaks = 5)
+
+tbl_df <- pop_wide2 |>
+  select(cluster, n_trees_2010PAIRED, n_trees_2026ALL, ForestEdge_30m_mean, TWI10M.y_mean, TCC_mean, TCC_1km_mean, vigor_class_mean_2010, perc_gird_mean_2010, canopy_pos_edit_mean_2010, canopy_pos_edit_mean_2026) |>
+  pivot_longer(-cluster, names_to = "Variable", values_to = "Mean") |>
+  mutate(Variable = recode(Variable,
+                           n_trees_2010PAIRED  = "n trees 2010",
+                           n_trees_2026ALL     = "n trees 2026",
+                           ForestEdge_30m_mean = "Forest edge",
+                           TWI10M.y_mean       = "TWI",
+                           TCC_mean            = "Canopy cover",
+                           TCC_1km_mean        = "Canopy cover 1km",
+                           vigor_class_mean_2010= "2010 Vigor class",
+                           perc_gird_mean_2010 = "Perc. girdle"),
+         Mean = round(Mean, 1)) |>
+  group_by(cluster) |>
+  nest() |>
+  rename(table = data)
+
+plot +
+  geom_table_npc(data = tbl_df, aes(label = table),
+                 npcx = 0.98, npcy = 0.98, hjust = 1, vjust = 1,
+                 size = 3, inherit.aes = FALSE, alpha =0.75)
+  
+```
+
+## Results 2: Hypothesis testing and modeling
+
+### Part 1: T Tests between sampling years
+
+Did the trees that were revisited get larger over this 16 year interval?
+
+```{r}
+t.test(dat_join3_both_fil$DBH_cm_mod2026, dat_join3_both_fil$DBH_cm_mod2010, paired=TRUE, alternative = "greater")
+```
+
+Yes, the trees overall got larger.
+
+Are there differences in health metrics?
+
+```{r}
+t.test(as.numeric(dat_join3_both_fil$vigor_class2026), as.numeric(dat_join3_both_fil$vigor_class2010), paired=TRUE, alternative = "greater") #note, this includes trees that died
+```
+
+Yes, the class related to dieback of the canopy increased from 2010 to 2026, suggesting that trees were generally in worse health in 2026 than 2010.
+
+Did the average amount of stem girdle increase from 2010 to 2026?
+
+```{r}
+t.test(dat_join3_both_fil$perc_gird2026, dat_join3_both_fil$perc_gird2010, paired=TRUE, alternative = "greater") #note, this includes trees that died
+```
+
+Yes, the average class related to percent of the stem girdled by cankers increased
+
+Is there variation between canopy positions in mortality?
+
+```{r}
+mo<-glm(data=dat_join3_both_fil, dead ~ canopy_pos_edit2010 , family = "binomial")
+summary(mo)
+```
+
+Dominant canopy position is a significant predictor of survival. Other canopy classes were not significant predictors of mortality though they tended to be positively correlated with mortality.
+
+```{r}
+ggplot(
+  dat_join3_both_fil,
+  aes(x = factor(canopy_pos_edit2010), y = perc_dieback_edit)
+) +
+  geom_boxplot() +
+  scale_x_discrete(
+    labels = c(
+      "1" = "Dominant",
+      "2" = "Codominant",
+      "3" = "Intermediate",
+      "4" = "Suppressed"
+    )
+  ) +
+  stat_summary(
+    fun.data = function(y) {
+      data.frame(
+        y = max(y, na.rm = TRUE),
+        label = paste0("n = ", sum(!is.na(y)))
+      )
+    },
+    geom = "text",
+    vjust = -0.5
+  )+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))+
+  labs(
+    title = "",
+    x = "Canopy Position",
+    y = "Percent Dieback",
+    caption = "Figure 8. 2026 Percent Dieback by 2010 Canopy Position"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.caption = element_text(
+      hjust = 0,
+      size = rel(1.2),
+      face = "bold",
+      color = "black"
+    ),
+    plot.caption.position = "plot",
+    axis.text = element_text(color = "black"),
+    plot.title = element_text(face = "bold", hjust = 0.5, ),
+    legend.position = "right")
+```
+
+Individuals in dominant canopy positions also generally had less dieback than codominant (1), intermediate, or suppressed canopy positions.
+
+### Part 2: Generalized linear modeling with mortality as a response.
+
+```{r}
+mod1<-glm(data=dat_join3_both_fil, dead ~ 
+            canopy_pos_edit2010 + 
+            scale(perc_gird2010, scale=TRUE) + 
+            as.numeric(vigor_class2010), family = "binomial")
+
+mod2<-glm(data=dat_join3_both_fil, dead ~ 
+            canopy_pos_edit2010 + 
+            scale(perc_gird2010, scale=TRUE) + 
+            as.numeric(vigor_class2010) + 
+            scale(DBH_cm_mod2010, scale=TRUE), family = "binomial")
+
+mod3<-glm(data=dat_join3_both_fil, dead ~ 
+            canopy_pos_edit2010 + 
+            scale(perc_gird2010, scale=TRUE) + 
+            as.numeric(vigor_class2010) + 
+            scale(DBH_cm_mod2010, scale=TRUE) + 
+            scale(ForestEdge_30m, scale=TRUE), family = "binomial")
+
+mod4<-glm(data=dat_join3_both_fil, dead ~ 
+            scale(perc_gird2010, scale=TRUE) + 
+            as.numeric(vigor_class2010) + 
+            scale(DBH_cm_mod2010, scale=TRUE) + 
+            scale(ForestEdge_30m, scale=TRUE), family = "binomial")
+
+mod5<-glm(data=dat_join3_both_fil, dead ~ 
+            canopy_pos_edit2010 + 
+            scale(perc_gird2010, scale=TRUE) + 
+            as.numeric(vigor_class2010) + 
+            scale(DBH_cm_mod2010, scale=TRUE) + 
+            scale(ForestEdge_30m, scale=TRUE) + 
+            scale(TWI10M.y, scale=TRUE), family = "binomial")
+
+mod6<-glm(data=dat_join3_both_fil, dead ~ 
+            canopy_pos_edit2010 + 
+            scale(perc_gird2010, scale=TRUE) + 
+            as.numeric(vigor_class2010) + 
+            scale(DBH_cm_mod2010, scale=TRUE) + 
+            scale(ForestEdge_30m, scale=TRUE) + 
+            scale(TWI10M.y, scale=TRUE) + 
+            scale(TCC, scale=TRUE), family = "binomial")
+
+mod7<-glm(data=dat_join3_both_fil, dead ~ 
+            scale(ForestEdge_30m, scale=TRUE) + 
+            scale(TWI10M.y, scale=TRUE) + 
+            scale(TCC, scale=TRUE), family = "binomial")
+
+mods <- list(mod1 = mod1, mod2 = mod2, mod3 = mod3, mod4=mod4, mod5=mod5, mod6=mod6, mod7=mod7)
+AIC(mod1, mod2, mod3, mod4, mod5, mod6,mod7) |>
+  tibble::rownames_to_column("model") |>
+  mutate(delta = AIC - min(AIC),
+         r2_tjur = sapply(mods, r2_tjur))
+summary(mod3)
+```
+
+Vigor class and canopy position are the best predictors of mortality (dominant trees).
+
+```{r}
+preds <- c(
+  "DBH_cm_mod2010", 
+  "vigor_class2010", 
+  "ForestEdge_30m", 
+  "TCC"
+)
+
+dat_plot <- dat_join3_both_fil %>%
+  mutate(vigor_class2010 = as.numeric(vigor_class2010))
+mod_clean <- glm(
+  dead ~ scale(DBH_cm_mod2010, scale = TRUE) + 
+         scale(vigor_class2010, scale = TRUE) + 
+         scale(ForestEdge_30m, scale = TRUE) + 
+         scale(TCC, scale = TRUE),
+  family = "binomial", 
+  data = dat_plot
+)
+
+coef_df <- as.data.frame(summary(mod_clean)$coefficients)
+p_labels <- data.frame(
+  predictor = factor(preds, levels = preds), # Preserves exact model order in facets
+  p_val = coef_df[-1, "Pr(>|z|)"]            # [-1] drops the (Intercept) row
+) %>%
+  mutate(
+    label = ifelse(p_val < 0.001, "p < 0.001", sprintf("p = %.3f", p_val))
+  )
+
+effect_list <- lapply(preds, function(var) {
+  ggpredict(mod_clean, terms = paste0(var, " [all]")) %>%
+    as.data.frame() %>%
+    mutate(predictor = factor(var, levels = preds))
+})
+
+all_effects <- bind_rows(effect_list)
+
+raw_long <- dat_plot %>%
+  select(dead, all_of(preds)) %>%
+  pivot_longer(cols = all_of(preds), names_to = "predictor", values_to = "x") %>%
+  mutate(predictor = factor(predictor, levels = preds))
+
+ggplot() +
+  geom_jitter(
+    data = raw_long,
+    aes(x = x, y = dead),
+    height = 0.04, width = 0, alpha = 0.35, color = "grey30", size = 1.5
+  ) +
+  geom_ribbon(
+    data = all_effects,
+    aes(x = x, ymin = conf.low, ymax = conf.high),
+    fill = "#2b8cbe", alpha = 0.25
+  ) +
+  geom_line(
+    data = all_effects,
+    aes(x = x, y = predicted),
+    color = "#08589e", linewidth = 1.1
+  ) +
+  geom_text(
+    data = p_labels,
+    aes(x = -Inf, y = 0.92, label = label),
+    hjust = -0.15, vjust = 1, size = 3.8, fontface = "italic"
+  ) +
+  facet_wrap(~ predictor, scales = "free_x", ncol = 3) +
+  scale_y_continuous(
+    labels = scales::percent, 
+    limits = c(-0.08, 1.08), 
+    breaks = c(0, 0.25, 0.5, 0.75, 1)
+  ) +
+  labs(
+    x = "Predictor Value (Unscaled)",
+    y = "Predicted Probability of Mortality",
+    title = "Marginal Effects of Predictors on Tree Mortality (mod7)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    strip.text = element_text(face = "bold", size = 11),
+    panel.grid.minor = element_blank()
+  )
+
+```
+
+```{r}
+ggplot(dat_join3_both_fil, aes(DBH_cm_mod2010, dead)) +
+  geom_jitter(height = 0.03, alpha = 0.4) +
+  geom_smooth(method = "gam", formula = y ~ s(x, k = 5),
+              method.args = list(family = binomial))
+```
+
+Model mortality by population:
+
+```{r}
+glm_mod<-glm(mortality_2010to2026 ~ ForestEdge_30m_mean+DBH_cm_mod_mean_2010ALL, weights = n_trees_2010PAIRED, family = binomial, data = pop_wide3)
+summary(glm_mod)
+
+glm_mod2<-glm(mortality_2010to2026 ~ ForestEdge_30m_mean, weights = n_trees_2010PAIRED, family = binomial, data = pop_wide3)
+summary(glm_mod2)
+
+ggplot(data=pop_wide3, aes(x=ForestEdge_30m_mean, y=mortality_2010to2026)) + 
+  geom_point() + 
+  geom_smooth(method = "lm")
+#mod<-lm(data=pop_wide3, mortality_2010to2026~ForestEdge_30m_mean)
+#summary(mod)
+```
+
+Distance from forest edge (30m resolution), averaged for each population, is somewhat correlated with percent mortality. With increasing distance from forest edge (as in deeper into continuous closed canopy forest) mortality increases.
+
+Lastly, I will look at the densiometer data to quantify the types of light environments where seedlings are found (with the hypothesis that they will only be in high light environments
+
+```{r}
+dat_join3$decio_perc_canopy_cover<-sapply(strsplit(dat_join3$densiometer_reading2026, ","), function(v) if (length(v) == 4) 100 - mean(as.numeric(v)) * (100/96) else NA_real_) 
+
+ggplot(dat_join3 |> filter(seedling==1), aes(decio_perc_canopy_cover))+
+  geom_histogram()
+```
+
+Density plot of DBH bins and trees that died between 2010 and 2026 (dead) and those that stayed alive (alive)
+
+```{r}
+ggplot(dat_join3_both_fil, aes(x = DBH_cm_mod2010, fill = as.factor(dead), color = as.factor(dead))) +
+  geom_density(alpha = 0.4, linewidth = 1) +
+  labs(
+    x = "DBH 2010 (cm)",
+    y = "Density",
+    fill = "Status",
+    color = "Status"
+  ) +
+  scale_fill_manual(values = c("0" = "forestgreen", "1" = "gray30"), labels = c("Alive", "Dead")) +
+  scale_color_manual(values = c("0" = "forestgreen", "1" = "gray30"), labels = c("Alive", "Dead"))  
+```
+
+# to do: "yearly expectation of mortality?"
+
+## Sean asked if population level mortality could be influenced by how many trees were already old and how many were in lower health category Jesse: No, but did some of this at the overall Smokies level, needs to finalize that. Break down, of the trees that died, what was their DBH and health status, summary
+
+## Conclusions
+
+Add a few paragraphs to describe what you learned and what new questions have been raised by your results. What do you plan to do next?
+
+## Acknowledgements
+
+This work was conducted in collaboration with Sean Hoban and Amanda Parks. The 2010 field data were collected by Amanda Parks with assistance from National Park Service staff, volunteers, and interns; special thanks to Amanda for sharing her data and expertise and for her enthusiastic collaboration. Sean Hoban merits particular recognition for conceptualizing this project and bringing it to fruition. Thanks to Dave Krebs for accompanying me in the field and making two very rainy field days more bearable, and the Great Smoky Mountains National Park Resource Management and Science Division for providing permits and scientific guidance. Google Gemini assisted with portions of the R code.
+
+This work was carried out on the ancestral homelands of the Cherokee Nation, and we honor their ongoing relationship with these lands past, present, and future.
+
+## idea: use FIA data for J nigra and J cinerea. what is the expectation of mortality/ DBH/ growth and how does our data compare???
+
+## Using FIA data, plot butternut through time for all states/ years
+
+### Load FIA data
+
+```{r}
+#| column: page
+#| out-width: "100%"
+#| fig-width: 12
+#| fig-height: 12
+
+library(rFIA)
+library(ggnewscale)
+library(patchwork)
+
+options(timeout = 9000)
+
+butternut_states <- c(
+  "CT", "DE", "MA", "MD", "ME", "NH", "NJ", "NY", "PA", "RI", "VT",
+  "IA", "IL", "IN", "KS", "MI", "MN", "MO", "NE", "OH", "WI",
+  "AL", "AR", "GA", "KY", "MS", "NC", "SC", "TN", "VA", "WV"
+)
+needed_tables <- c("PLOT", "TREE", "COND", "SEEDLING")
+out_dir <- "../fia_butternut"
+IN_TO_CM <- 2.54
+
+# Download FIA data to disk
+# getFIA(
+#   states = butternut_states,
+#   tables = needed_tables,
+#   dir = out_dir,
+#   load = FALSE
+# )
+#list.files(out_dir)
+
+# Read FIA data from disk
+db <- readFIA(
+  dir = out_dir,
+  tables = needed_tables
+)
+```
+
+### Plot size class distributions for black walnut and butternut
+
+```{r}
+# function to extract data
+extract_juglans_10yr <- function(db_obj, spcd, species_label, in_to_cm = 2.54) {
+  trees_df <- db_obj$TREE %>%
+    filter(SPCD == spcd, STATUSCD == 1, !is.na(DIA)) %>%
+    inner_join(
+      db_obj$PLOT %>% select(CN, STATECD, UNITCD, COUNTYCD, PLOT, INVYR, MEASYEAR, REMPER),
+      by = c("PLT_CN" = "CN"),
+      suffix = c("_tree", "")
+    ) %>%
+    mutate(
+      SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
+      DBH_CM = DIA * in_to_cm,
+      STEM_STAGE = "Tree (>=2.54 cm)",
+      SPECIES = species_label
+    )
+
+  seedlings_df <- db_obj$SEEDLING %>%
+    filter(SPCD == spcd, !is.na(TPA_UNADJ)) %>%
+    inner_join(
+      db_obj$PLOT %>% select(CN, STATECD, UNITCD, COUNTYCD, PLOT, INVYR, MEASYEAR, REMPER),
+      by = c("PLT_CN" = "CN"),
+      suffix = c("_seed", "")
+    ) %>%
+    mutate(
+      SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
+      DBH_CM = 1.27, # Midpoint of 0-2.54 cm (< 1 in)
+      STEM_STAGE = "Seedling (<2.54 cm)",
+      SPECIES = species_label
+    )
+
+  visits_10yr <- bind_rows(
+    trees_df %>% select(SITE_ID, MEASYEAR),
+    seedlings_df %>% select(SITE_ID, MEASYEAR)
+  ) %>%
+    distinct(SITE_ID, MEASYEAR) %>%
+    mutate(
+      bin_start = floor(MEASYEAR / 10) * 10,
+      TIME_BIN_10YR = paste0(bin_start, "-", bin_start + 9)
+    ) %>%
+    group_by(bin_start, TIME_BIN_10YR) %>%
+    summarise(visits_in_bin = n(), .groups = "drop") %>%
+    arrange(bin_start)
+
+  bind_rows(
+    seedlings_df %>% select(SPECIES, SITE_ID, MEASYEAR, DBH_CM, TPA_UNADJ, STEM_STAGE),
+    trees_df %>% select(SPECIES, SITE_ID, MEASYEAR, DBH_CM, TPA_UNADJ, STEM_STAGE)
+  ) %>%
+    mutate(
+      bin_start = floor(MEASYEAR / 10) * 10,
+      TIME_BIN_10YR = paste0(bin_start, "-", bin_start + 9)
+    ) %>%
+    left_join(visits_10yr, by = c("bin_start", "TIME_BIN_10YR")) %>%
+    mutate(
+      tpa_per_visit_weight = ifelse(visits_in_bin > 0, TPA_UNADJ / visits_in_bin, NA_real_)
+    )
+}
+
+bnut_10yr <- extract_juglans_10yr(db, spcd = 601, species_label = "Butternut (601)", in_to_cm = IN_TO_CM)
+walnut_10yr <- extract_juglans_10yr(db, spcd = 602, species_label = "Black Walnut (602)", in_to_cm = IN_TO_CM)
+
+species_levels <- c("Butternut (601)", "Black Walnut (602)")
+
+juglans_single_plot_df <- bind_rows(bnut_10yr, walnut_10yr) %>%
+  filter(
+    MEASYEAR > 2000,
+    is.finite(DBH_CM),
+    is.finite(tpa_per_visit_weight),
+    tpa_per_visit_weight > 0
+  ) %>%
+  arrange(bin_start)
+
+period_levels <- unique(juglans_single_plot_df$TIME_BIN_10YR)
+n_periods <- length(period_levels)
+
+juglans_single_plot_df <- juglans_single_plot_df %>%
+  mutate(
+    SPECIES = factor(SPECIES, levels = species_levels),
+    TIME_BIN_10YR = factor(TIME_BIN_10YR, levels = period_levels)
+  )
+```
+
+Create plot 1: Butternut (601) & Black Walnut (602) Offset (2.5 cm bins)
+
+```{r}
+BIN_W <- 2.5
+
+bnut_palette <- setNames(
+  colorRampPalette(c("#fdbb84", "#f16913", "#7f2704"))(n_periods),
+  period_levels
+)
+
+walnut_palette <- setNames(
+  colorRampPalette(c("#9ecae1", "#2171b5", "#08306b"))(n_periods),
+  period_levels
+)
+
+series_offsets <- expand.grid(
+  SPECIES = factor(species_levels, levels = species_levels),
+  TIME_BIN_10YR = factor(period_levels, levels = period_levels),
+  KEEP.OUT.ATTRS = FALSE,
+  stringsAsFactors = FALSE
+) %>%
+  arrange(SPECIES, TIME_BIN_10YR) %>%
+  mutate(
+    series_idx = row_number(),
+    n_series = n(),
+    span_w = BIN_W * 0.86,
+    sub_bar_w = (BIN_W * 0.80) / n_series,
+    rel_offset = ((series_idx - (n_series + 1) / 2) / n_series) * span_w,
+    SPECIES_PERIOD = factor(
+      paste(SPECIES, TIME_BIN_10YR, sep = " | "),
+      levels = paste(SPECIES, TIME_BIN_10YR, sep = " | ")
+    )
+  )
+
+binned_offset_df <- juglans_single_plot_df %>%
+  mutate(bin_start = floor(DBH_CM / BIN_W) * BIN_W) %>%
+  filter(bin_start < 50) %>%
+  group_by(SPECIES, TIME_BIN_10YR, bin_start, .drop = FALSE) %>%
+  summarise(
+    mean_tpa_per_visit = sum(tpa_per_visit_weight, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  inner_join(series_offsets, by = c("SPECIES", "TIME_BIN_10YR")) %>%
+  mutate(x_pos = bin_start + (BIN_W / 2) + rel_offset)
+
+ggplot(binned_offset_df, aes(x = x_pos, y = mean_tpa_per_visit, group = SPECIES_PERIOD)) +
+  geom_col(
+    data = ~ filter(.x, SPECIES == "Butternut (601)"),
+    aes(fill = TIME_BIN_10YR, width = sub_bar_w),
+    color = "#5c1d00",
+    alpha = 0.92,
+    linewidth = 0.4
+  ) +
+  scale_fill_manual(
+    name = "Butternut (601)\n[Orange Shades by Decade]",
+    values = bnut_palette,
+    drop = FALSE
+  ) +
+  new_scale_fill() +
+  geom_col(
+    data = ~ filter(.x, SPECIES == "Black Walnut (602)"),
+    aes(fill = TIME_BIN_10YR, width = sub_bar_w),
+    color = "#082046",
+    alpha = 0.92,
+    linewidth = 0.4
+  ) +
+  scale_fill_manual(
+    name = "Black Walnut (602)\n[Blue Shades by Decade]",
+    values = walnut_palette,
+    drop = FALSE
+  ) +
+  geom_vline(xintercept = IN_TO_CM, linetype = "dashed", color = "black", linewidth = 0.6) +
+  scale_x_continuous(breaks = seq(0, 50, by = BIN_W)) +
+  labs(
+    title = "Butternut and Black Walnut Size Distributions Across 10-Year Intervals",
+    subtitle = "All Species & 10-Year Bins Offset (2.5 cm Breaks, < 50 cm)",
+    x = "DBH (cm)",
+    y = "Mean Unadjusted TPA per Visit in Period"
+  ) +
+  expand_limits(y = 0) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(color = "black", size = 8, angle = 45, hjust = 1),
+    panel.grid.minor.x = element_blank()
+  )
+```
+
+Plot 2; plot FIA data withe GRSM data
+
+```{r}
+BIN_W <- 2.5
+all_bin_starts <- seq(0, 47.5, by = BIN_W)
+
+# TOP PANEL DATA: FIA Butternut (601) & Black Walnut (602)
+fia_series_grid <- expand.grid(
+  SOURCE = species_levels,
+  PERIOD = period_levels,
+  stringsAsFactors = FALSE
+) %>%
+  mutate(
+    SOURCE = factor(SOURCE, levels = species_levels),
+    series_key = paste(SOURCE, PERIOD, sep = " | ")
+  ) %>%
+  arrange(SOURCE, PERIOD) %>%
+  mutate(
+    series_idx = row_number(),
+    n_series = n(),
+    span_w = BIN_W * 0.86,
+    sub_bar_w = (BIN_W * 0.80) / n_series,
+    rel_offset = ((series_idx - (n_series + 1) / 2) / n_series) * span_w,
+    series_key = factor(series_key, levels = series_key)
+  )
+
+fia_offset_df <- juglans_single_plot_df %>%
+  mutate(bin_start = floor(DBH_CM / BIN_W) * BIN_W) %>%
+  filter(bin_start < 50) %>%
+  group_by(SOURCE = as.character(SPECIES), PERIOD = as.character(TIME_BIN_10YR), bin_start) %>%
+  summarise(
+    value = sum(tpa_per_visit_weight, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(SOURCE = factor(SOURCE, levels = species_levels)) %>%
+  complete(
+    nesting(SOURCE, PERIOD),
+    bin_start = all_bin_starts,
+    fill = list(value = 0)
+  ) %>%
+  inner_join(fia_series_grid, by = c("SOURCE", "PERIOD")) %>%
+  mutate(x_pos = bin_start + (BIN_W / 2) + rel_offset)
+
+# BOTTOM PANEL DATA: dat_long (2010 vs. 2026)
+dat_long_periods <- sort(unique(as.character(dat_long$year)))
+
+dat_long_series_grid <- expand.grid(
+  SOURCE = "dat_long (Plot)",
+  PERIOD = dat_long_periods,
+  stringsAsFactors = FALSE
+) %>%
+  arrange(PERIOD) %>%
+  mutate(
+    series_idx = row_number(),
+    n_series = n(),
+    span_w = BIN_W * 0.70,
+    sub_bar_w = (BIN_W * 0.64) / n_series,
+    rel_offset = ((series_idx - (n_series + 1) / 2) / n_series) * span_w,
+    series_key = factor(PERIOD, levels = dat_long_periods)
+  )
+
+dat_long_offset_df <- dat_long %>%
+  filter(is.finite(DBH_cm_mod), DBH_cm_mod >= 0) %>%
+  mutate(bin_start = floor(DBH_cm_mod / BIN_W) * BIN_W) %>%
+  filter(bin_start < 50) %>%
+  group_by(SOURCE = "dat_long (Plot)", PERIOD = as.character(year), bin_start) %>%
+  summarise(
+    value = n(),
+    .groups = "drop"
+  ) %>%
+  complete(
+    nesting(SOURCE, PERIOD),
+    bin_start = all_bin_starts,
+    fill = list(value = 0)
+  ) %>%
+  inner_join(dat_long_series_grid, by = c("SOURCE", "PERIOD")) %>%
+  mutate(x_pos = bin_start + (BIN_W / 2) + rel_offset)
+
+dat_long_palette <- setNames(
+  colorRampPalette(c("#e7d4f5", "#6a3d9a"))(length(dat_long_periods)),
+  dat_long_periods
+)
+
+# BUILD TOP & BOTTOM PLOTS WITH MATCHING 2.5 CM X-AXIS
+p_fia <- ggplot(fia_offset_df, aes(x = x_pos, y = value, group = series_key)) +
+  geom_col(
+    data = ~ filter(.x, SOURCE == "Butternut (601)"),
+    aes(fill = PERIOD, width = sub_bar_w),
+    color = "#5c1d00",
+    alpha = 0.92,
+    linewidth = 0.35
+  ) +
+  scale_fill_manual(
+    name = "Butternut (601)\n[Orange = Decade]",
+    values = bnut_palette,
+    drop = FALSE
+  ) +
+  new_scale_fill() +
+  geom_col(
+    data = ~ filter(.x, SOURCE == "Black Walnut (602)"),
+    aes(fill = PERIOD, width = sub_bar_w),
+    color = "#082046",
+    alpha = 0.92,
+    linewidth = 0.35
+  ) +
+  scale_fill_manual(
+    name = "Black Walnut (602)\n[Blue = Decade]",
+    values = walnut_palette,
+    drop = FALSE
+  ) +
+  geom_vline(xintercept = IN_TO_CM, linetype = "dashed", color = "black", linewidth = 0.6) +
+  scale_x_continuous(breaks = seq(0, 50, by = BIN_W), limits = c(0, 50), expand = c(0.01, 0.01)) +
+  labs(
+    title = "DBH Size Distributions: FIA (Butternut & Black Walnut) vs. GRSM data",
+    subtitle = "2.5 cm Breaks (< 50 cm) | Top: FIA Regional Benchmarks | Bottom: Plot Survey (dat_long)",
+    x = NULL,
+    y = "Mean Unadjusted TPA\nper Visit (FIA)"
+  ) +
+  expand_limits(y = 0) +
+  theme_minimal(base_size = 13) +
+  theme(
+    axis.text.x = element_blank(),
+    axis.text.y = element_text(color = "black", size = 9),
+    panel.grid.minor.x = element_blank(),
+    plot.title = element_text(face = "bold", hjust = 0.5, size = rel(1.1))
+  )
+
+p_dat_long <- ggplot(dat_long_offset_df, aes(x = x_pos, y = value, group = series_key)) +
+  geom_col(
+    aes(fill = PERIOD, width = sub_bar_w),
+    color = "#2d1448",
+    alpha = 0.92,
+    linewidth = 0.35
+  ) +
+  scale_fill_manual(
+    name = "GRSM Data\n[Purple = Year]",
+    values = dat_long_palette,
+    drop = FALSE
+  ) +
+  geom_vline(xintercept = IN_TO_CM, linetype = "dashed", color = "black", linewidth = 0.6) +
+  scale_x_continuous(breaks = seq(0, 50, by = BIN_W), limits = c(0, 50), expand = c(0.01, 0.01)) +
+  labs(
+    x = "DBH (cm)",
+    y = "Stem Count\n(GRSM)",
+    caption = "Figure 4. Histogram of Diameter Size Class"
+  ) +
+  expand_limits(y = 0) +
+  theme_minimal(base_size = 13) +
+  theme(
+    axis.text.x = element_text(color = "black", size = 8, angle = 45, hjust = 1),
+    axis.text.y = element_text(color = "black", size = 9),
+    panel.grid.minor.x = element_blank(),
+    plot.caption = element_text(hjust = 0, size = rel(1.0), face = "bold", color = "black"),
+    plot.caption.position = "plot"
+  )
+
+# Stack vertically with aligned x-axes and independent y-axes
+(p_fia / p_dat_long) +
+  plot_layout(heights = c(1.2, 1))
+```
+
+Plot Butternut
+
+```{r}
+#| eval: false
+#| echo: false
+#| output: false
+#| column: page
+#| out-width: "100%"
+#| fig-width: 12
+#| fig-height: 12
+
+bnut_trees_all <- db$TREE %>%
+  filter(SPCD == 601, STATUSCD == 1, !is.na(DIA)) %>%
+  inner_join(
+    db$PLOT %>% select(CN, STATECD, UNITCD, COUNTYCD, PLOT, INVYR, MEASYEAR, REMPER),
+    by = c("PLT_CN" = "CN"),
+    suffix = c("_tree", "")
+  ) %>%
+  mutate(
+    SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
+    DBH_CM = DIA * IN_TO_CM,
+    STEM_STAGE = "Tree (>=2.54 cm)"
+  )
+
+# FIA does not record individual DIA for seedlings; place at 1.27 cm (midpoint of 0-2.54 cm)
+bnut_seedlings_all <- db$SEEDLING %>%
+  filter(SPCD == 601, !is.na(TPA_UNADJ)) %>%
+  inner_join(
+    db$PLOT %>% select(CN, STATECD, UNITCD, COUNTYCD, PLOT, INVYR, MEASYEAR, REMPER),
+    by = c("PLT_CN" = "CN"),
+    suffix = c("_seed", "")
+  ) %>%
+  mutate(
+    SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
+    DBH_CM = 1.27,
+    STEM_STAGE = "Seedling (<2.54 cm)"
+  )
+
+all_bnut_sites <- union(
+  unique(bnut_trees_all$SITE_ID),
+  unique(bnut_seedlings_all$SITE_ID)
+)
+
+message("Total TN sites containing butternut: ", length(all_bnut_sites))
+
+# Track measurement history per site across all walnut records
+bnutvisits_per_site <- bind_rows(
+  bnut_trees_all %>% select(SITE_ID, MEASYEAR),
+  bnut_seedlings_all %>% select(SITE_ID, MEASYEAR)
+) %>%
+  group_by(SITE_ID) %>%
+  summarise(
+    n_visits = n_distinct(MEASYEAR),
+    first_year = min(MEASYEAR),
+    last_year = max(MEASYEAR),
+    span_years = last_year - first_year,
+    .groups = "drop"
+  )
+
+bnuttotal_visits_all_sites <- sum(bnutvisits_per_site$n_visits)
+
+# 5. Combine unbinned individual tree and seedling records with area-adjusted per-visit TPA weight
+bnut_continuous_all <- bind_rows(
+  bnut_seedlings_all %>% select(SITE_ID, MEASYEAR, DBH_CM, TPA_UNADJ, STEM_STAGE),
+  bnut_trees_all %>% select(SITE_ID, MEASYEAR, DBH_CM, TPA_UNADJ, STEM_STAGE)
+) %>%
+  mutate(tpa_per_visit_weight = TPA_UNADJ / bnuttotal_visits_all_sites)
+
+# 6. Continuous histogram binned only at ggplot display (e.g., 2.54 cm = 1 in, or 5 cm bins)
+ggplot(bnut_continuous_all, aes(x = DBH_CM, weight = tpa_per_visit_weight, fill = STEM_STAGE)) +
+  geom_histogram(binwidth = 2.54, boundary = 0, closed = "left", color = "white", linewidth = 0.25) +
+  geom_vline(xintercept = IN_TO_CM, linetype = "dashed", color = "black", linewidth = 0.6) +
+  scale_fill_manual(values = c("Seedling (<2.54 cm)" = "#7aa95c", "Tree (>=2.54 cm)" = "#2c5e3b")) +
+  labs(
+    title = "Area-Adjusted Butternut Density Across All Butternut Sites (TN)",
+    subtitle = paste0(
+      "n = ", length(all_bnut_sites),
+      " sites | Continuous DBH (cm), Binned Only for Display | Mean Unadjusted TPA per Visit"
+    ),
+    x = "DBH (cm)",
+    y = "Mean Trees / Seedlings Per Acre (Unadjusted)",
+    fill = "Stage"
+  ) +
+  expand_limits(y = 0) +
+  theme_minimal()
+```
+
+```{r}
+#| output: false
+#| eval: false
+#| echo: false
+library(tidyverse)
+library(ggmap) # for ggimage
+library(ggfortify) # for autoplot
+library(factoextra) 
+library(NbClust)
+library(palmerpenguins)
+PCA_inp<- pop_wide3 |>  select(-c(cluster, n_seedling_2026, mortality_2010to2026, n_trees_2010PAIRED, n_trees_2026ALL, n_dead_2026PAIRED, wc2.1_30s_bio_6_mean,wc2.1_30s_bio_15_mean,nit_mean,ocd_mean,ph_mean,ForestEdge_30m_mean,TCC_mean,TCC_1km_mean,TCC_5km_mean,TWI10M_mean,grsmdem_mean,grsmslopep_mean,grsmtpi10_mean)) 
+
+PCA_1 <- prcomp(PCA_inp, scale. = TRUE)
+fviz_pca_ind(PCA_1,
+             col.ind = factor(pop_wide3$n_seedling_2026),
+             label = 'none',
+             ellipse.level=0.9, 
+             palette = "Dark2")
+
+PCA_inp<- pop_wide3 |>  select(c(wc2.1_30s_bio_6_mean,wc2.1_30s_bio_15_mean,nit_mean,ocd_mean,ph_mean,ForestEdge_30m_mean,TCC_mean,TCC_1km_mean,TCC_5km_mean,TWI10M_mean,grsmdem_mean,grsmslopep_mean,grsmtpi10_mean)) 
+
+PCA_1 <- prcomp(PCA_inp, scale. = TRUE)
+fviz_pca_ind(PCA_1,
+             col.ind = factor(pop_wide3$n_seedling_2026),
+             label = 'none',
+             ellipse.level=0.9, 
+             palette = "Dark2")
+
+
+pts1 <- dat_join3 |>
+  st_as_sf(coords = c("x", "y"), crs = 4326) |>
+  left_join(pop_wide1 |> select(cluster, mortality, n_trees_2010PAIRED, n_trees_2026PAIRED), by = "cluster")
+
+cent1 <- pts1 |>
+  group_by(cluster, mortality, n_trees_2026PAIRED-n_trees_2010PAIRED ) |>
+  summarise(geometry = st_centroid(st_union(geometry)), .groups = "drop")
+
+ggplot() +
+  geom_sf(data = pts1, color = "grey70", size = 0.8) +
+  geom_sf(data = cent1, aes(fill = mortality, size = `n_trees_2026PAIRED - n_trees_2010PAIRED`),
+          shape = 21, color = "black", stroke = 0.6) +
+  geom_sf_text(data = cent1, aes(label = `n_trees_2026PAIRED - n_trees_2010PAIRED`), nudge_y = 0.0005, size = 2.5, color='white') +
+  scale_fill_viridis_c(name = "Mortality",
+                       labels = scales::percent, limits = c(0, 1)) +
+  scale_size_continuous(range = c(3, 12), name = "n trees") +
+  labs(title = "Cluster mortality, 2010–2026") +
+  theme_minimal(base_size = 14) +
+  theme(plot.title = element_text(face = "bold", hjust = 0.5))
+
+```
