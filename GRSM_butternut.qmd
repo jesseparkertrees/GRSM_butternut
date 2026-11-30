@@ -4,6 +4,12 @@ subtitle: "Fundamentals of Biological Data Analysis AUT 2026 Final Project"
 author: "Jesse Parker"
 format: 
   html:
+    toc: true
+    toc-location: right 
+    toc-depth: 4        
+    toc-title: "Contents"
+    code-fold: true
+    code-summary: "Show code"
     fig-width: 8
     fig-height: 5
     fig-dpi: 300
@@ -17,36 +23,20 @@ execute:
   warning: false
 ---
 
-## Biological Background
+# I. Biological Background. {#sec-I}
 
-*Summarize the system and the problem you are studying. Provide references that you learned from, that you would want to include in your thesis. Explain the main questions*
+This project pertains to the health of a threatened tree species native to eastern North America, *Juglans cinerea*. In the past, *J. cinerea* could be found throughout eastern North America, where they were highly valued by indigenous peoples and European settlers for their hearty edidle fruits, known as "butternuts" or "white walnuts". Unfortunately, over the last 60 years, this tree species has been decimated by a putatively introduced fungal pathogen known as “butternut canker” (*Ophiognomonia clavigignenti-juglandacearum*), first documented in North America in 1967 [@broders2015]. This pathogen infects the bark and underlying cambium of the tree, creating visible “cankers” that spread along the bole of the tree [@broders2011; @nair1979]. As canker prevalence increases, the transport of water and nutrients is impeded (“girdling”), resulting in the gradual death of branches and eventually the tree [@broders2015; @clark2008]. Because of the slow acting nature of the pathogen, general rarity of butternuts on the landscape, and the relative dearth of long-term studies of butternut populations, little is known about the relationship between the progression of the disease, metrics of tree health, mortality, demographic shifts, and environmental factors. In this study, we integrate repeated studies of butternut populations in the Great Smoky Mountains National Park to provide a temporal perspective to the understanding of disease dynamics in this system. To complement this data set and add context to our findings, we also report some preliminary results from an analysis of *J. cinerea* populations extracted from the large-scale Forest Inventory and Analysis (FIA) project, an initiative of the United States Forest Service [@bechtold2005].
 
-The proposed project pertains to the health of a threatened tree species native to eastern North America known as the “butternut” (Juglans cinerea). This tree species has been decimated by a putatively introduced fungal pathogen known as “butternut canker” (Ophiognomonia clavigignenti-juglandacearum), first documented in North America in 1967 [@broders2015]. This pathogen infects the bark and underlying cambium of the tree, creating visible “cankers” that spread along the bole of the tree [@broders2011; @nair1979]. As canker prevalence increases, the transport of water and nutrients is impeded (“girdling”), resulting in the gradual death of branches and eventually the tree [@broders2015; @clark2008]. Because of the slow acting nature of the pathogen, general rarity of butternuts on the landscape, and the dearth of long-term studies of butternut populations, little is known about the relationship between the progression of the disease, metrics of tree health, mortality, and environmental factors.
+The broad knowledge gaps that this study aims to contribute to include: Are butternuts persisting and regenerating in natural landscapes? Are mortality rates declining, remaining stable, or increasing? Does susceptibility to canker vary with size or age class? Are standardized measures of health (including quantitative and qualitative measures of canker prevalence and general tree health) correlated with long-term survival/ mortality?
 
-The broad knowledge gaps that this study aims to contribute to are: Are butternuts persisting and regenerating in natural landscapes? Are mortality rates declining, remaining stable, or increasing? Does susceptibility to canker vary with size or age class? Are standardized measures of health (including quantitative and qualitative measures of canker prevalence and general tree health) correlated with long-term survival/ mortality?
+# II. The Data. {#sec-II}
 
-## The Data
-
-*Describe the data set you are using, including how it was measured. Describe all the variables and the challenges in their collection, e.g. were any observations not available or unreliable. Load the data set in the chunk(s) below and print out a few rows, or if you were unable to obtain all your data, include the code to generate a (fake) data set.*
-
-The study area is the Great Smoky Mountains National Park located in Tennessee and North Carolina, USA. The dataset I will be working with consists of two sampling “events”. The first is an extensive field survey conducted by National Park Service staff in 2010 of all known butternut trees (n=204) occurring in the study area [@parks2013; @parks2014]. For each tree, the researchers collected a suite of data points pertaining to the size, health, and location of the tree [described in @parks2013]. Variables collected that are relevant to this analysis are: GPS coordinates, diameter breast height (continuous, numeric), canopy position (categorical, visually scored), vigor class (ordinal categorical, directly related to the visually scored percent dieback of the tree crown), percent live crown (numeric, visually scored percentage of total tree height with live foliage), percent girdle (numeric, visually scored percent of the circumference in the lower 1.4 meters of the tree containing active cankers), and the presence of epicormic sprouts (binary, presence/ absence).
-
-In the summer of 2026, I conducted the second sampling event, surveying 10 separate watersheds for the presence of butternuts and revisiting 171 of the original 204 butternuts that were surveyed in 2010. Of these 171 trees, I could not locate 45 trees. Given the high accuracy of the geographic coordinates and the relative ease of locating these trees if present, trees that I failed to find after a reasonable search effort were presumed dead. For the 126 trees that were successfully located, I collected identical data as the 2010 study.
-
-I also documented an additional 131 seedlings and saplings in these populations and collected densiometer readings (a measure of light availability) where successful regeneration was found.
-
-Additionally, using the field-collected GPS coordinates for each tree, I extracted values for environmental variables obtained from public datasets. These included topographic wetness index (10m resolution) [@colson2014twi], bioclimatic variables (1km resolution) [@hijmans], soil variables (pH, total nitrogen, and organic carbon density; 1km resolution) [@hijmans2024; @poggio2021], tree canopy cover (30m resolution), and distance to forest edge (30m resolution) [@dewitz2021].
-
-Before analyzing this data, I will first need to perform some data wrangling and cleaning steps. This will consist of merging the 2010 and 2026 datasets, verifying that the variables are named consistently and assigned to the correct data types (numeric, factor, etc.), removing some missing or erroneous data, and creating a long format dataframe for subsequent analyses.
-
-## Pipeline for cleaning and processing the data:
-
-### Load all packages
+Load All Packages.
 
 ```{r}
 #| echo: true
 #| output: false
-
+setwd("C:/Users/USER/Documents/GRSMbutternutSurveying/GRSM_butternut/")
 # Load Packages
 library(tidyverse)
 library(terra)
@@ -58,9 +48,31 @@ library(prettymapr)
 library(ggpp)
 library(performance)
 library(ggeffects)
+library(ordinal)
+library(patchwork)
+library(glmmTMB)
+library(emmeans)
+library(rFIA)
+library(ggnewscale)
+library(patchwork)
+library(glmmTMB)
+library(splines)
+library(knitr)
 ```
 
-### Read in data and format
+## 1. Survey of the Great Smoky Mountains. {#sec-II.1}
+
+The study area is the Great Smoky Mountains National Park located in Tennessee and North Carolina, USA. The dataset that will be analyzed consists of two sampling “events”. The first is an extensive field survey conducted by National Park Service staff in 2010 of all known butternut trees (n=204) occurring in the study area [@parks2013; @parks2014]. For each tree, the researchers collected a suite of data points pertaining to the size, health, and location of the tree [described in @parks2013]. Variables collected that are relevant to this analysis are: GPS coordinates, diameter breast height (continuous, numeric), canopy position (categorical, visually scored), vigor class (ordinal categorical, directly related to the visually scored percent dieback of the tree crown), percent live crown (numeric, visually scored percentage of total tree height with live foliage), percent girdle (numeric, visually scored percent of the circumference in the lower 1.4 meters of the tree containing active cankers), and the presence of epicormic sprouts (binary, presence/ absence).
+
+In the summer of 2026, I conducted the second sampling event, surveying 10 separate watersheds for the presence of butternuts and revisiting 171 of the original 204 butternuts that were surveyed in 2010. Of these 171 trees, I could not locate 45 trees. Given the high accuracy of the geographic coordinates and the relative ease of locating these trees if present, trees that I failed to find after a reasonable search effort were presumed dead. For the 126 trees that were successfully located, I collected identical data as the 2010 study. I also documented an additional 131 seedlings and saplings in these populations and collected densiometer readings (a measure of light availability) where successful regeneration was found.
+
+Additionally, using the field-collected GPS coordinates for each tree, values were extracted for environmental variables obtained from public data sets. These included topographic wetness index (10m resolution) [@colson2014twi], bioclimatic variables (1km resolution) [@hijmans], soil variables (pH, total nitrogen, and organic carbon density; 1km resolution) [@hijmans2024; @poggio2021], tree canopy cover (30m resolution), and distance to forest edge (30m resolution) [@dewitz2021].
+
+Before analyzing this data, some data wrangling and cleaning steps must first be performed. This will consist of merging the 2010 and 2026 datasets, verifying that the variables are named consistently and assigned to the correct data types (numeric, factor, etc.), removing some missing or erroneous data, and creating a long format dataframe for subsequent analyses.
+
+### A. Pipeline for cleaning and processing the data. {#sec-II.1.A}
+
+#### i. Import and format data. {#sec-II.1.A.i}
 
 ```{r}
 ## Read and clean 2026 data
@@ -115,6 +127,8 @@ dat_join3<-dat_join2 %>% mutate(
 )
 dat_join3 <- dat_join3 |> mutate(seedling=as.factor(ifelse(is.na(seedling.lessThan20cm.),0,1)))
 ```
+
+#### ii. Import and extract environmental data (hidden). {#sec-II.1.A.ii}
 
 ```{r}
 #| output: false
@@ -218,7 +232,7 @@ colnames(envdata)
 write_csv(envdata,"envdata.csv")
 ```
 
-Import environmental data and join to data:
+#### iii. Import environmental data and join to data. {#sec-II.1.A.iii}
 
 ```{r}
 #| output: false
@@ -228,7 +242,7 @@ envdata<-read_csv("../envdata.csv", )
 dat_join3<-left_join(dat_join3,envdata, by="Index")
 ```
 
-Group the trees into spatial clusters by location using the *dbscan* package [@hahsler2017]:
+#### iv. Group the trees into spatial clusters by location using the *dbscan* package [@hahsler2017]. {#sec-II.1.A.iv}
 
 ```{r}
 ## Convert points into sf object
@@ -263,7 +277,7 @@ cluster_labels <- pts %>%
 
 ```
 
-Preview the wide format data:
+#### v. Preview the wide format data. {#sec-II.1.A.v}
 
 ```{r}
 dat_join3[1:5,] |> 
@@ -271,9 +285,12 @@ dat_join3[1:5,] |>
   kable_styling(latex_options = "scale_down")
 ```
 
-Plot a map of the sampling sites revisited in 2026:
+#### vi. Plot a map of all sampling sites revisited in 2026. {#sec-II.1.A.vi}
 
 ```{r}
+#| label: fig-tree-clust
+#| fig-cap: "Tree Spatial Clusters"
+
 ggplot() +
   annotation_map_tile(
     type = "thunderforestlandscape",
@@ -292,7 +309,7 @@ ggplot() +
     title = "",
     x = "Longitude",
     y = "Latitude",
-    caption = "Figure 1. Tree Spatial Clusters"
+    caption = ""
   ) +
   theme_minimal(base_size = 14) +
   theme(
@@ -309,70 +326,124 @@ ggplot() +
   )
 ```
 
-## Methods
+## 2. Integrating FIA data. {#sec-II.2}
 
-*Describe the questions you posed and the methods used to address them. State the assumptions underlying the methods (e.g. normal distribution of residuals in most parametric tests and linear regressions) and demonstrate or discuss whether they are satisfied by your data, for example by visualizing the data in some form.*
+A second part of this project involves utilizing data (accessed in November 2026) from the United States Forest Service Forest Inventory and Analysis (FIA) project[@bechtold2005; @gray2012; @stanke2020]. This data consists of standardized surveys periodically conducted on randomized plots across forested lands of the United States. Specifically, we will use data from the years \~2000 to 2025 for all plots in the eastern United States documented to contain either *J. cinerea* or *J. nigra* (a close relative of *J. cinerea*). Some of the methods used with this data will be explained in @sec-III.2 and analyses will be performed in @sec-IV.2.
 
-The key questions I aim to address with this project include: What percentage of the trees surveyed in 2010 have died? What are the population level mortality rates and are the populations different from each other? How has the demography of these populations shifted through time (are the mean ages, approximated by DBH, different? Are the distributions of the size classes different?)? Are the health metrics (percent girdle, vigor class) that were collected in 2010 predictive of mortality? Are certain health metrics more closely correlated with mortality? Are any landscape factors (elevation, topographic position, topographic wetness, etc.) correlated with the health and survival of populations?
+This data consists of \_\_ plots visited on a rotating schedule.
 
---- Next, I will create some tables that summarize mortality and average health and environmental metrics over each population. I will then perform ANOVA tests to determine whether mortality and health varies between populations. Using the terra and ggplot packages, I will create several plots displaying the size of populations, amount of regeneration, size class distributions, and health measures plotted in geographic space. I will create plots of the size class distributions between the two sampling events and perform a K-S test to assess if the distributions are different.
+### A. Obtain FIA data. {#sec-II.2.A}
 
-A variety of t tests will be performed to assess if paired measures of health changed between the sampling events. I will also use generalized linear models with mortality (binary variable) as the response and health and environmental variables as predictors to evaluate the relative contributions of health and environmental factors to mortality. To identify the best model, I will perform model selection using a Bayesian framework. Lastly, I will look at the densiometer data to quantify the types of light environments where seedlings are found (with the hypothesis that they will only be in high light environments).
+#### i. Import FIA data using the rFIA package [@stanke2020]. {#sec-II.2.A.i}
 
-The output of this work will be a variety of tables, maps, and graphs adding to our limited understanding of butternut health in the Great Smoky Mountains National Park. I will create a quarto document with all code and figures that can be used to analyze similar data collected at other sites. The results of these analyses will be shared back with resource management staff at the National Park Service to make management recommendations for the conservation of this species.
+```{r}
+options(timeout = 9000)
 
-## Results 1: Produce figures or tables
+butternut_states <- c(
+  "CT", "DE", "MA", "MD", "ME", "NH", "NJ", "NY", "PA", "RI", "VT",
+  "IA", "IL", "IN", "KS", "MI", "MN", "MO", "NE", "OH", "WI",
+  "AL", "AR", "GA", "KY", "MS", "NC", "SC", "TN", "VA", "WV"
+)
+needed_tables <- c("PLOT", "TREE", "COND", "SEEDLING")
+out_dir <- "../fia_butternut"
+IN_TO_CM <- 2.54
 
-### Part 1: How has mortality varied across size class?
+# Download FIA data to disk
+# getFIA(
+#   states = butternut_states,
+#   tables = needed_tables,
+#   dir = out_dir,
+#   load = FALSE
+# )
+#list.files(out_dir)
 
-Filter to only trees sampled in both years:
+# Read FIA data from disk
+db <- readFIA(dir = out_dir, tables = needed_tables)
+
+# safety check
+## CN/PLT_CN are read as doubles; joins are only safe below 2^53 and if unique
+cn_max <- max(sapply(
+  list(db$TREE$CN, db$TREE$PLT_CN, db$TREE$PREV_TRE_CN, db$PLOT$CN, db$PLOT$PREV_PLT_CN),
+  max, na.rm = TRUE
+))
+stopifnot(cn_max < 2^53, !anyDuplicated(db$PLOT$CN), !anyDuplicated(db$TREE$CN))
+```
+
+# III. Methods. {#sec-III}
+
+## 1. Survey of the Great Smoky Mountains. {#sec-III.1}
+
+The key questions I aim to address with this project include: What percentage of the trees surveyed in 2010 have died? What are the population level mortality rates and are the populations different from each other? How has the demography of these populations shifted through time (are the mean ages, approximated by DBH, different? Are the distributions of the size classes different?)? Are the health metrics (percent girdle, vigor class) that were collected in 2010 predictive of mortality? Are certain health metrics more closely correlated with mortality? Are any landscape factors (tree canopy cover, topographic wetness, etc.) correlated with the health and survival of populations?
+
+Next, I will create some tables that summarize mortality and average health and environmental metrics over each population. I will then perform ANOVA tests to determine whether mortality and health varies between populations. Using the terra and ggplot packages, I will create several plots displaying the size of populations, amount of regeneration, size class distributions, and health measures plotted in geographic space. I will create plots of the size class distributions between the two sampling events and perform a K-S test to assess if the distributions are different.
+
+A variety of *t* tests will be performed to assess if paired measures of health changed between the sampling events. I will also use generalized linear models with mortality (binary variable) as the response and health and environmental variables as predictors to evaluate the relative contributions of health and environmental factors to mortality. To identify the best model, I will perform model selection using a Bayesian framework. Lastly, I will look at the densiometer data to quantify the types of light environments where seedlings are found (with the hypothesis that they will only be in high light environments).
+
+The output of this work will be a variety of tables, maps, and graphs adding to our limited understanding of butternut health in the Great Smoky Mountains National Park (GRSM). I will create a quarto document with all code and figures that can be used to analyze similar data collected at other sites. The results of these analyses will be shared back with resource management staff at the National Park Service to make management recommendations for the conservation of this species.
+
+## 2. Integrating FIA data. {#sec-III.2}
+
+In the second part of this study, I will integrate long-term plot data from the FIA program with our data from GRSM.
+
+# IV. Results. {#sec-IV}
+
+## 1. Survey of the Great Smoky Mountains. {#sec-IV.1}
+
+### A. Produce figures or tables. {#sec-IV.1.A}
+
+#### i. How has mortality varied across size class? {#sec-IV.1.A.i}
+
+##### Filter to only trees sampled in both years:
 
 ```{r}
 dat_join3_both <- dat_join3 %>% filter(!is.na(AP_ID), AP_ID!="")
 ```
 
-How many trees were visited twice (including those that were searched for but not found)?
+##### How many trees were visited twice (including those that were searched for but not found)?
 
 ```{r}
-length(dat_join3_both$Index)
+cat(length(dat_join3_both$Index))
 ```
 
-How many of these trees were already dead when surveyed in 2010?
+##### How many of these trees were already dead when surveyed in 2010?
 
 ```{r}
-sum(dat_join3_both$vigor_class2010 == 6 | dat_join3_both$vigor_class2010 == 7)
+cat(sum(dat_join3_both$vigor_class2010 == 6 | dat_join3_both$vigor_class2010 == 7))
 ```
 
-How many trees died between 2010 and 2026?
+##### How many trees died between 2010 and 2026?
 
 ```{r}
 dat_join3_both_fil<-dat_join3_both %>% filter(vigor_class2010 != 6, vigor_class2010 != 7)
-sum(dat_join3_both_fil$dead)
+cat(sum(dat_join3_both_fil$dead))
 ```
 
-How many of these were "not found" as opposed to found and confirmed dead?
+##### How many of these were "not found" as opposed to found and confirmed dead?
 
 ```{r}
-sum(dat_join3_both_fil$JP_GPS_ID=="not found") #number of these that were "not found" (as opposed to found and confirmed dead)
+cat(sum(dat_join3_both_fil$JP_GPS_ID=="not found")) #number of these that were "not found" (as opposed to found and confirmed dead)
 ```
 
-What is the percent mortality for all trees?
+##### What is the percent mortality for all trees?
 
 ```{r}
-round(((sum(dat_join3_both_fil$dead)/length(dat_join3_both_fil$dead))*100), digits=4)
+cat(round(((sum(dat_join3_both_fil$dead)/length(dat_join3_both_fil$dead))*100), digits=4))
 ```
 
-What percent of trees have died more generally (including trees that were already dead when surveyed in 2010)
+##### What percent of trees have died more generally (including trees that were already dead when surveyed in 2010)
 
 ```{r}
-round((sum(dat_join3_both$dead)/length(dat_join3_both$dead))*100, digits=4)
+cat(round((sum(dat_join3_both$dead)/length(dat_join3_both$dead))*100, digits=4))
 ```
 
-### Part 2: How has mortality varied across size class?
+#### ii. How has mortality varied across size class? {#sec-IV.1.A.ii}
 
-Create bar plot of mortality rate by diameter size class:
+##### Create bar plot of mortality rate by diameter size class:
 
 ```{r}
+#| label: fig-mort1
+#| fig-cap: "Mortality Rate for diameter classes (5cm increments)"
+
 dat_summary <- dat_join3_both_fil %>% 
   mutate(
       dbh_class = cut(
@@ -410,7 +481,7 @@ ggplot(
     title = "",
     y = "Percentage Mortality",
     x = "Diameter Size Class",
-    caption = "Figure 2. Mortality rate for diameter classes (5cm increments)"
+    caption = ""
   ) +
   theme_minimal(base_size = 14) +
   theme(
@@ -426,9 +497,12 @@ ggplot(
     legend.position = "bottom")
 ```
 
-Try a different size class bin
+##### Try a different size class bin
 
 ```{r}
+#| label: fig-mort2
+#| fig-cap: "Mortality Rate for diameter classes (10cm increments)"
+
 dat_summary2 <- dat_join3_both_fil %>% 
   mutate(
       dbh_class = cut(
@@ -466,7 +540,7 @@ ggplot(
     title = "",
     y = "Percentage Mortality",
     x = "Diameter Size Class",
-    caption = "Figure 3. Mortality rate for diameter classes (10cm increments)"
+    caption = ""
   ) +
   theme_minimal(base_size = 14) +
   theme(
@@ -482,11 +556,14 @@ ggplot(
     legend.position = "bottom")
 ```
 
-### Part 3: How do the size class distributions differ between 2010 and 2026?
+#### iii. How do the size class distributions differ between 2010 and 2026? {#sec-IV.1.A.iii}
 
-Plot histogram of trees in diameter size classes:
+##### Plot histogram of trees in diameter size classes
 
 ```{r}
+#| label: fig-hist1
+#| fig-cap: "Histogram of Diameter Size Class"
+
 # convert to long format
 dat_long <- dat_join3 %>% select(-c(x2026,y2026,x2010,y2010)) %>%
   pivot_longer(
@@ -513,7 +590,7 @@ ggplot(dat_long, aes(x = DBH_cm_mod, fill = year)) +
     title = "",
     x = "DBH (cm)",
     y = "Count",
-    caption = "Figure 4. Histogram of Diameter Size Class"
+    caption = ""
   ) +
   scale_x_continuous(n.breaks = 10)+
   theme_minimal(base_size = 14) +
@@ -530,41 +607,9 @@ ggplot(dat_long, aes(x = DBH_cm_mod, fill = year)) +
     legend.position = "bottom")
 ```
 
-Plot again with smaller bins:
+##### You can see here that there is a sharp decline in regeneration, from zero to 15cm DBH with an obvious bottleneck in the 10-20cm size class. While regeneration is occurring (evidenced by the large number of seedlings in 2026), few of these seedlings are surviving.
 
-```{r}
-ggplot(dat_long, aes(x = DBH_cm_mod, fill = year)) +
-  geom_histogram(
-    alpha = 0.5,
-    position = "identity",
-    bins = 80,
-    color = "black"
-  ) +
-  scale_fill_manual(values = my_colors, name = "Year") +
-  labs(
-    title = "",
-    x = "DBH (cm)",
-    y = "Count",
-    caption = "Figure 5. Histogram of Diameter Size Class (smaller bins)"
-  ) +
-  scale_x_continuous(n.breaks = 10)+
-  theme_minimal(base_size = 14) +
-  theme(
-    axis.text = element_text(color = "black", size=8),
-    plot.title = element_text(face = "bold", hjust = 0.5, size = rel(1.2)),
-    plot.caption = element_text(
-      hjust = 0,
-      size = rel(1.2),
-      face = "bold",
-      color = "black"
-    ),
-    plot.caption.position = "plot",
-    legend.position = "bottom")
-```
-
-You can see here that there is a sharp decline in regeneration, from zero to 15cm DBH with an obvious bottleneck in the 10-20cm size class. While regeneration is occurring (evidenced by the large number of seedlings in 2026), few of these seedlings are surviving.
-
-### Part 4: How do the populations ("clusters") differ in mortality rate, health, environmental variables, regeneration, etc.?
+#### iv. How do the populations ("clusters") differ in mortality rate, health, environmental variables, regeneration, etc.? {#sec-IV.1.A.iv}
 
 ```{r}
 dat_long2 <- dat_join3_both_fil %>% select(-c(x2026,y2026,x2010,y2010)) %>%
@@ -657,9 +702,12 @@ pop_wide2<-pop_wide1 |> select(cluster, n_seedling_2026,mortality, n_trees_2010P
 pop_wide3<- pop_wide2 |> filter(n_trees_2026ALL>2)
 ```
 
-Plot mortality by cluster on map:
+##### Plot mortality by cluster on map:
 
 ```{r}
+#| label: fig-mortmap
+#| fig-cap: "Cluster mortality, 2010–2026"
+
 ggplot() + 
   annotation_map_tile(
     type = 'thunderforestoutdoors',
@@ -676,7 +724,7 @@ ggplot() +
     title = "",
     x = "Longitude",
     y = "Latitude",
-    caption = "Figure 6. Cluster mortality, 2010–2026"
+    caption = ""
   ) +
   theme_minimal(base_size = 14) +
   theme(
@@ -698,7 +746,7 @@ ggplot() +
   )
 ```
 
-Generate population level summary table:
+##### Generate population level summary table:
 
 ```{r}
 #| label: tbl-full
@@ -708,9 +756,12 @@ pop_wide3 %>%
   kable_styling(latex_options = "scale_down")
 ```
 
-Plot seedling regeneration map
+##### Plot seedling regeneration map
 
 ```{r}
+#| label: fig-seedlingmap
+#| fig-cap: "Map of Seedlings"
+
 ggplot() +
   annotation_map_tile(
     type = 'thunderforestlandscape',
@@ -725,7 +776,7 @@ ggplot() +
     title = "",
     x = "Longitude",
     y = "Latitude",
-    caption = "Figure 7. Map of Seedlings"
+    caption = ""
   ) +
   theme_minimal(base_size = 14) +
   theme(
@@ -741,13 +792,15 @@ ggplot() +
     legend.position = "right")
 ```
 
-Plot population level size class distributions and variable means:
+##### Plot population level size class distributions and variable means:
 
 ```{r}
 #| column: page
 #| out-width: "100%"
 #| fig-width: 12
 #| fig-height: 12
+#| label: fig-hist2pop
+#| fig-cap: "Size class histogram and variable means by population"
 
 plot <- ggplot(dat_long, aes(x = DBH_cm_mod, fill = year)) +
   geom_histogram(
@@ -758,7 +811,7 @@ plot <- ggplot(dat_long, aes(x = DBH_cm_mod, fill = year)) +
   ) +
   facet_wrap(~ cluster, ncol = 5) +
   scale_fill_manual(values = my_colors, name = "Year") +
-  labs(title = "", x = "DBH (cm)", y = "Count", caption = "Figure 9. Size class histogram and variable means by population") +
+  labs(title = "", x = "DBH (cm)", y = "Count", caption = "") +
   theme_minimal(base_size = 14) +
   theme(
     panel.grid.minor = element_blank(),
@@ -800,11 +853,11 @@ plot +
   
 ```
 
-## Results 2: Hypothesis testing and modeling
+### B. Hypothesis testing and modeling. {#sec-IV.1.B}
 
-### Part 1: T Tests between sampling years
+#### i. T Tests between sampling years. {#sec-IV.1.B.i}
 
-Did the trees that were revisited get larger over this 16 year interval?
+##### Did the trees that were revisited get larger over this 16 year interval?
 
 ```{r}
 t.test(dat_join3_both_fil$DBH_cm_mod2026, dat_join3_both_fil$DBH_cm_mod2010, paired=TRUE, alternative = "greater")
@@ -812,7 +865,7 @@ t.test(dat_join3_both_fil$DBH_cm_mod2026, dat_join3_both_fil$DBH_cm_mod2010, pai
 
 Yes, the trees overall got larger.
 
-Are there differences in health metrics?
+##### Are there differences in health metrics?
 
 ```{r}
 t.test(as.numeric(dat_join3_both_fil$vigor_class2026), as.numeric(dat_join3_both_fil$vigor_class2010), paired=TRUE, alternative = "greater") #note, this includes trees that died
@@ -820,7 +873,7 @@ t.test(as.numeric(dat_join3_both_fil$vigor_class2026), as.numeric(dat_join3_both
 
 Yes, the class related to dieback of the canopy increased from 2010 to 2026, suggesting that trees were generally in worse health in 2026 than 2010.
 
-Did the average amount of stem girdle increase from 2010 to 2026?
+##### Did the average amount of stem girdle increase from 2010 to 2026?
 
 ```{r}
 t.test(dat_join3_both_fil$perc_gird2026, dat_join3_both_fil$perc_gird2010, paired=TRUE, alternative = "greater") #note, this includes trees that died
@@ -828,7 +881,7 @@ t.test(dat_join3_both_fil$perc_gird2026, dat_join3_both_fil$perc_gird2010, paire
 
 Yes, the average class related to percent of the stem girdled by cankers increased
 
-Is there variation between canopy positions in mortality?
+##### Is there variation between canopy positions in mortality?
 
 ```{r}
 mo<-glm(data=dat_join3_both_fil, dead ~ canopy_pos_edit2010 , family = "binomial")
@@ -838,6 +891,9 @@ summary(mo)
 Dominant canopy position is a significant predictor of survival. Other canopy classes were not significant predictors of mortality though they tended to be positively correlated with mortality.
 
 ```{r}
+#| label: fig-glmCanPos
+#| fig-cap: "2026 Percent Dieback by 2010 Canopy Position"
+
 ggplot(
   dat_join3_both_fil,
   aes(x = factor(canopy_pos_edit2010), y = perc_dieback_edit)
@@ -866,7 +922,7 @@ ggplot(
     title = "",
     x = "Canopy Position",
     y = "Percent Dieback",
-    caption = "Figure 8. 2026 Percent Dieback by 2010 Canopy Position"
+    caption = ""
   ) +
   theme_minimal(base_size = 14) +
   theme(
@@ -884,7 +940,42 @@ ggplot(
 
 Individuals in dominant canopy positions also generally had less dieback than codominant (1), intermediate, or suppressed canopy positions.
 
-### Part 2: Generalized linear modeling with mortality as a response.
+##### Are the size class distributions different between the two sampling events?
+
+```{r}
+dat <- dat_long %>%
+  filter(is.finite(DBH_cm_mod), DBH_cm_mod >= 0, !is.na(year)) %>%
+  mutate(year_chr = as.character(year))
+
+dat_m <- dat %>%
+  mutate(size_class = cut(DBH_cm_mod, c(0, 10, 22.5, Inf), right = FALSE, ordered_result = TRUE),
+         survey = factor(year_chr))
+
+fate <- dat %>%
+  select(Index, year_chr, DBH_cm_mod) %>%
+  pivot_wider(names_from = year_chr, values_from = DBH_cm_mod, values_fn = first) %>%
+  mutate(status = case_when(
+    !is.na(`2010`) & !is.na(`2026`) ~ "In both",
+    !is.na(`2010`)                  ~ "2010 only (died / lost / not found)",
+    TRUE                            ~ "2026 only (new)"
+  ))
+
+count(fate, status)
+
+fate %>% filter(status == "In both") %>%
+  summarise(n = n(), mean_growth_cm = mean(`2026` - `2010`, na.rm = TRUE))
+
+dat3 <- dat_m %>%
+  mutate(class3 = cut(DBH_cm_mod, c(0, 10, 22.5, Inf), right = FALSE,
+                      labels = c("<10 cm", "| 10-22.5 cm |", ">=22.5 cm")))
+
+tab3 <- table(dat3$survey, dat3$class3)
+tab3
+
+fisher.test(tab3)
+```
+
+#### ii. Generalized linear modeling with mortality as a response. {#sec-IV.1.B.ii}
 
 ```{r}
 mod1<-glm(data=dat_join3_both_fil, dead ~ 
@@ -941,87 +1032,194 @@ AIC(mod1, mod2, mod3, mod4, mod5, mod6,mod7) |>
 summary(mod3)
 ```
 
-Vigor class and canopy position are the best predictors of mortality (dominant trees).
+Vigor class and canopy position are the best predictors of mortality (dominant trees). Environmental variables are not good predictors of mortality at this scale (R2 of model with only environmental variables = 0.023, with no signficance).
+
+##### Plot marginal effects of predictors
 
 ```{r}
-preds <- c(
-  "DBH_cm_mod2010", 
-  "vigor_class2010", 
-  "ForestEdge_30m", 
+#| label: fig-glmresp
+#| fig-cap: "Marginal Effects of All Predictors on Tree Mortality"
+
+library(ggeffects)
+library(scales)
+
+# Ensure vigor_class2010 is numeric consistently across modeling and plotting data
+dat_plot <- dat_join3_both_fil %>%
+  mutate(vigor_class2010 = as.numeric(vigor_class2010))
+
+mod6 <- glm(
+  data = dat_plot,
+  dead ~ canopy_pos_edit2010 +
+    scale(perc_gird2010, scale = TRUE) +
+    vigor_class2010 +
+    scale(DBH_cm_mod2010, scale = TRUE) +
+    scale(ForestEdge_30m, scale = TRUE) +
+    scale(TWI10M.y, scale = TRUE) +
+    scale(TCC, scale = TRUE),
+  family = binomial(link = "logit")
+)
+
+# All predictors in mod6
+all_preds <- c(
+  "canopy_pos_edit2010",
+  "perc_gird2010",
+  "vigor_class2010",
+  "DBH_cm_mod2010",
+  "ForestEdge_30m",
+  "TWI10M.y",
   "TCC"
 )
 
-dat_plot <- dat_join3_both_fil %>%
-  mutate(vigor_class2010 = as.numeric(vigor_class2010))
-mod_clean <- glm(
-  dead ~ scale(DBH_cm_mod2010, scale = TRUE) + 
-         scale(vigor_class2010, scale = TRUE) + 
-         scale(ForestEdge_30m, scale = TRUE) + 
-         scale(TCC, scale = TRUE),
-  family = "binomial", 
-  data = dat_plot
-)
+# 1. Extract p-values per predictor (uses Type II / sequential LRT p-value so factor terms get 1 p-value)
+aov_tbl <- drop1(mod6, test = "Chisq")
+coef_tbl <- as.data.frame(summary(mod6)$coefficients)
 
-coef_df <- as.data.frame(summary(mod_clean)$coefficients)
-p_labels <- data.frame(
-  predictor = factor(preds, levels = preds), # Preserves exact model order in facets
-  p_val = coef_df[-1, "Pr(>|z|)"]            # [-1] drops the (Intercept) row
-) %>%
-  mutate(
-    label = ifelse(p_val < 0.001, "p < 0.001", sprintf("p = %.3f", p_val))
+p_labels <- lapply(all_preds, function(var) {
+  # Match term in drop1 table (e.g., "scale(TCC, scale = TRUE)" or exact name)
+  matched_row <- grep(paste0("(^|\\()\\s*", var, "(\\s*,|\\s*\\)|$)"), rownames(aov_tbl), value = TRUE)
+  p_val <- if (length(matched_row) > 0 && "Pr(>Chi)" %in% colnames(aov_tbl)) {
+    aov_tbl[matched_row[1], "Pr(>Chi)"]
+  } else {
+    coef_row <- grep(paste0("^", var), rownames(coef_tbl), value = TRUE)
+    if (length(coef_row) > 0) coef_tbl[coef_row[1], "Pr(>|z|)"] else NA_real_
+  }
+
+  data.frame(
+    predictor = factor(var, levels = all_preds),
+    p_val = p_val,
+    label = ifelse(
+      is.na(p_val),
+      "p = NA",
+      ifelse(p_val < 0.001, "p < 0.001", sprintf("p = %.3f", p_val))
+    ),
+    stringsAsFactors = FALSE
   )
+}) %>%
+  bind_rows()
 
-effect_list <- lapply(preds, function(var) {
-  ggpredict(mod_clean, terms = paste0(var, " [all]")) %>%
+# 2. Marginal predicted probabilities for every predictor in mod6
+effect_list <- lapply(all_preds, function(var) {
+  pred_df <- ggpredict(mod6, terms = paste0(var, " [all]")) %>%
     as.data.frame() %>%
-    mutate(predictor = factor(var, levels = preds))
+    mutate(
+      predictor = factor(var, levels = all_preds),
+      is_factor_x = !is.numeric(x)
+    )
+
+  if (!is.numeric(pred_df$x)) {
+    lvls <- levels(factor(dat_plot[[var]]))
+    if (length(lvls) == 0) lvls <- unique(as.character(pred_df$x))
+    pred_df %>%
+      mutate(
+        x_label = as.character(x),
+        x_num = match(as.character(x), lvls),
+        x = as.character(x)
+      )
+  } else {
+    pred_df %>%
+      mutate(
+        x_label = as.character(x),
+        x_num = as.numeric(x),
+        x = as.character(x)
+      )
+  }
 })
 
 all_effects <- bind_rows(effect_list)
 
-raw_long <- dat_plot %>%
-  select(dead, all_of(preds)) %>%
-  pivot_longer(cols = all_of(preds), names_to = "predictor", values_to = "x") %>%
-  mutate(predictor = factor(predictor, levels = preds))
+# 3. Prepare raw observations in long format aligned to the same x scale
+raw_long <- lapply(all_preds, function(var) {
+  col_vals <- dat_plot[[var]]
+  if (is.factor(col_vals) || is.character(col_vals)) {
+    lvls <- if (is.factor(col_vals)) levels(col_vals) else unique(as.character(col_vals))
+    data.frame(
+      predictor = factor(var, levels = all_preds),
+      dead = dat_plot$dead,
+      x_num = match(as.character(col_vals), lvls),
+      x_label = as.character(col_vals),
+      stringsAsFactors = FALSE
+    )
+  } else {
+    data.frame(
+      predictor = factor(var, levels = all_preds),
+      dead = dat_plot$dead,
+      x_num = as.numeric(col_vals),
+      x_label = as.character(col_vals),
+      stringsAsFactors = FALSE
+    )
+  }
+}) %>%
+  bind_rows() %>%
+  filter(is.finite(x_num), !is.na(dead))
+
+# Split continuous vs. categorical predictors for clean rendering
+cont_effects <- all_effects %>% filter(!is_factor_x)
+cat_effects  <- all_effects %>% filter(is_factor_x)
+cont_raw     <- raw_long %>% filter(predictor %in% unique(cont_effects$predictor))
+cat_raw      <- raw_long %>% filter(predictor %in% unique(cat_effects$predictor))
 
 ggplot() +
   geom_jitter(
     data = raw_long,
-    aes(x = x, y = dead),
-    height = 0.04, width = 0, alpha = 0.35, color = "grey30", size = 1.5
+    aes(x = x_num, y = dead),
+    height = 0.04,
+    width = 0,
+    alpha = 0.35,
+    color = "grey30",
+    size = 1.5
   ) +
+  # Continuous response curve + ribbon
   geom_ribbon(
-    data = all_effects,
-    aes(x = x, ymin = conf.low, ymax = conf.high),
-    fill = "#2b8cbe", alpha = 0.25
+    data = cont_effects,
+    aes(x = x_num, ymin = conf.low, ymax = conf.high),
+    fill = "#2b8cbe",
+    alpha = 0.25
   ) +
   geom_line(
-    data = all_effects,
-    aes(x = x, y = predicted),
-    color = "#08589e", linewidth = 1.1
+    data = cont_effects,
+    aes(x = x_num, y = predicted),
+    color = "#08589e",
+    linewidth = 1.1
   ) +
+  # Categorical/factor predictor point + error bar (if canopy_pos_edit2010 is a factor)
+  {if (nrow(cat_effects) > 0) geom_errorbar(
+    data = cat_effects,
+    aes(x = x_num, ymin = conf.low, ymax = conf.high),
+    width = 0.15,
+    color = "#08589e",
+    linewidth = 0.8
+  )} +
+  {if (nrow(cat_effects) > 0) geom_point(
+    data = cat_effects,
+    aes(x = x_num, y = predicted),
+    color = "#08589e",
+    size = 2.6
+  )} +
   geom_text(
     data = p_labels,
-    aes(x = -Inf, y = 0.92, label = label),
-    hjust = -0.15, vjust = 1, size = 3.8, fontface = "italic"
+    aes(x = -Inf, y = 0.96, label = label),
+    hjust = -0.12,
+    vjust = 1,
+    size = 3.8,
+    fontface = "italic"
   ) +
   facet_wrap(~ predictor, scales = "free_x", ncol = 3) +
   scale_y_continuous(
-    labels = scales::percent, 
-    limits = c(-0.08, 1.08), 
-    breaks = c(0, 0.25, 0.5, 0.75, 1)
-  ) +
+  labels = function(x) paste0(round(x * 100), "%"),
+  limits = c(-0.08, 1.08),
+  breaks = c(0, 0.25, 0.5, 0.75, 1)
+  )+
+  
   labs(
     x = "Predictor Value (Unscaled)",
     y = "Predicted Probability of Mortality",
-    title = "Marginal Effects of Predictors on Tree Mortality (mod7)"
+    title = ""
   ) +
   theme_minimal(base_size = 13) +
   theme(
     strip.text = element_text(face = "bold", size = 11),
     panel.grid.minor = element_blank()
   )
-
 ```
 
 ```{r}
@@ -1031,9 +1229,12 @@ ggplot(dat_join3_both_fil, aes(DBH_cm_mod2010, dead)) +
               method.args = list(family = binomial))
 ```
 
-Model mortality by population:
+##### Model mortality by population:
 
 ```{r}
+#| label: fig-mortpop
+#| fig-cap: "Is population mortality correlated with forest openings and gaps (distance from forest edge)?"
+
 glm_mod<-glm(mortality_2010to2026 ~ ForestEdge_30m_mean+DBH_cm_mod_mean_2010ALL, weights = n_trees_2010PAIRED, family = binomial, data = pop_wide3)
 summary(glm_mod)
 
@@ -1042,25 +1243,42 @@ summary(glm_mod2)
 
 ggplot(data=pop_wide3, aes(x=ForestEdge_30m_mean, y=mortality_2010to2026)) + 
   geom_point() + 
-  geom_smooth(method = "lm")
+  geom_smooth(method = "lm") + 
+  labs(x="Distance from Forest Edge", y= "Population Level Mortality (2010 to 2026)")
 #mod<-lm(data=pop_wide3, mortality_2010to2026~ForestEdge_30m_mean)
 #summary(mod)
 ```
 
 Distance from forest edge (30m resolution), averaged for each population, is somewhat correlated with percent mortality. With increasing distance from forest edge (as in deeper into continuous closed canopy forest) mortality increases.
 
-Lastly, I will look at the densiometer data to quantify the types of light environments where seedlings are found (with the hypothesis that they will only be in high light environments
+#### iv. Densiometer readings. {#sec-IV.1.B.iv}
+
+Lastly, I will look at the densiometer data to quantify the types of light environments where seedlings are found (with the hypothesis that they will only be in high light environments.
 
 ```{r}
+#| label: fig-hist-densio
+#| fig-cap: "Is population mortality correlated with forest openings and gaps (distance from forest edge)?"
+
 dat_join3$decio_perc_canopy_cover<-sapply(strsplit(dat_join3$densiometer_reading2026, ","), function(v) if (length(v) == 4) 100 - mean(as.numeric(v)) * (100/96) else NA_real_) 
 
 ggplot(dat_join3 |> filter(seedling==1), aes(decio_perc_canopy_cover))+
-  geom_histogram()
+  geom_histogram() + 
+  labs (x = "Percent canopy cover", y = "Seedling Count")
+
+#dat_join3$regen.Plant.Height..ft.
+#ggplot(dat_join3 |> filter(seedling==1), aes(decio_perc_canopy_cover, regen.Plant.Height..ft.)) + geom_point()
+
 ```
 
-Density plot of DBH bins and trees that died between 2010 and 2026 (dead) and those that stayed alive (alive)
-
 ```{r}
+#| output: false
+#| echo: false
+#| eval: false
+#| label: fig-hist-deadalive
+#| fig-cap: "Density plots of trees sizes dead/alive"
+#| fig-height: 4
+
+#Density plot of DBH bins and trees that died between 2010 and 2026 (dead) and those that stayed alive (alive)
 ggplot(dat_join3_both_fil, aes(x = DBH_cm_mod2010, fill = as.factor(dead), color = as.factor(dead))) +
   geom_density(alpha = 0.4, linewidth = 1) +
   labs(
@@ -1069,295 +1287,210 @@ ggplot(dat_join3_both_fil, aes(x = DBH_cm_mod2010, fill = as.factor(dead), color
     fill = "Status",
     color = "Status"
   ) +
-  scale_fill_manual(values = c("0" = "forestgreen", "1" = "gray30"), labels = c("Alive", "Dead")) +
-  scale_color_manual(values = c("0" = "forestgreen", "1" = "gray30"), labels = c("Alive", "Dead"))  
+  scale_fill_manual(values = c("0" = "grey30", "1" = "red"), labels = c("Alive", "Dead")) +
+  scale_color_manual(values = c("0" = "grey30", "1" = "red"), labels = c("Alive", "Dead"))  
 ```
 
-# to do: "yearly expectation of mortality?"
+# 2. Integrating USFS Forest Inventory and Analysis (FIA) Data. {#sec-IV.2}
 
-## Sean asked if population level mortality could be influenced by how many trees were already old and how many were in lower health category Jesse: No, but did some of this at the overall Smokies level, needs to finalize that. Break down, of the trees that died, what was their DBH and health status, summary
+### A. Plot size class distributions for *Juglans nigra* and *Juglans cinerea* from FIA data alongside data collected from the Great Smoky Mountains. {#sec-IV.2.A}
 
-## Conclusions
-
-Add a few paragraphs to describe what you learned and what new questions have been raised by your results. What do you plan to do next?
-
-## Acknowledgements
-
-This work was conducted in collaboration with Sean Hoban and Amanda Parks. The 2010 field data were collected by Amanda Parks with assistance from National Park Service staff, volunteers, and interns; special thanks to Amanda for sharing her data and expertise and for her enthusiastic collaboration. Sean Hoban merits particular recognition for conceptualizing this project and bringing it to fruition. Thanks to Dave Krebs for accompanying me in the field and making two very rainy field days more bearable, and the Great Smoky Mountains National Park Resource Management and Science Division for providing permits and scientific guidance. Google Gemini assisted with portions of the R code.
-
-This work was carried out on the ancestral homelands of the Cherokee Nation, and we honor their ongoing relationship with these lands past, present, and future.
-
-## idea: use FIA data for J nigra and J cinerea. what is the expectation of mortality/ DBH/ growth and how does our data compare???
-
-## Using FIA data, plot butternut through time for all states/ years
-
-### Load FIA data
+#### i. Extract and format the relevant data. {#sec-IV.2.A.i}
 
 ```{r}
-#| column: page
-#| out-width: "100%"
-#| fig-width: 12
-#| fig-height: 12
+INTERVAL_YRS <- 5L
+ANCHOR_YEAR  <- 2001L
+MAX_YEAR     <- 2025L
+BIN_W        <- 2.5    # Diameter bin width in cm
 
-library(rFIA)
-library(ggnewscale)
-library(patchwork)
+# function 1 to build 5 year intervals for plotting
+build_year_intervals <- function(anchor_yr = 1998L, step_yrs = 7L, max_yr = 2026L) {
+  starts <- seq(from = anchor_yr, to = max_yr, by = step_yrs)
+  ends   <- pmin(starts + step_yrs - 1L, max_yr)
+  labels <- paste0(starts, "-", ends)
+  list(starts = starts, ends = ends, labels = labels)
+}
 
-options(timeout = 9000)
+# function 2 to assign years to intervals
+assign_custom_interval <- function(yr, interval_spec) {
+  out <- rep(NA_character_, length(yr))
+  for (i in seq_along(interval_spec$starts)) {
+    hit <- !is.na(yr) & yr >= interval_spec$starts[i] & yr <= interval_spec$ends[i]
+    out[hit] <- interval_spec$labels[i]
+  }
+  out
+}
 
-butternut_states <- c(
-  "CT", "DE", "MA", "MD", "ME", "NH", "NJ", "NY", "PA", "RI", "VT",
-  "IA", "IL", "IN", "KS", "MI", "MN", "MO", "NE", "OH", "WI",
-  "AL", "AR", "GA", "KY", "MS", "NC", "SC", "TN", "VA", "WV"
+# build the intervals
+interval_spec <- build_year_intervals(
+  anchor_yr = ANCHOR_YEAR,
+  step_yrs  = INTERVAL_YRS,
+  max_yr    = MAX_YEAR
 )
-needed_tables <- c("PLOT", "TREE", "COND", "SEEDLING")
-out_dir <- "../fia_butternut"
-IN_TO_CM <- 2.54
+period_levels <- interval_spec$labels
+n_periods     <- length(period_levels)
 
-# Download FIA data to disk
-# getFIA(
-#   states = butternut_states,
-#   tables = needed_tables,
-#   dir = out_dir,
-#   load = FALSE
-# )
-#list.files(out_dir)
+# Count number of sampled, forested plot visits in each interval (the common denominator for both species)
+## PLOT_STATUS_CD==1 indicates plots that were sampled with at least some forested land condition. Get list of site visit IDs 
+forest_ids <- db$PLOT %>%
+  filter(PLOT_STATUS_CD == 1,
+         CN %in% (db$COND %>% filter(COND_STATUS_CD == 1) %>% pull(PLT_CN))) %>%
+  pull(CN)
 
-# Read FIA data from disk
-db <- readFIA(
-  dir = out_dir,
-  tables = needed_tables
-)
-```
+# assign each visit (above) to a year interval period
+all_visits <- db$PLOT %>%
+  filter(CN %in% forest_ids) %>%
+  transmute(YEAR = coalesce(MEASYEAR, INVYR)) %>%
+  mutate(TIME_BIN = assign_custom_interval(YEAR, interval_spec)) %>%
+  filter(!is.na(TIME_BIN)) %>%
+  count(TIME_BIN, name = "visits_in_bin")
 
-### Plot size class distributions for black walnut and butternut
+# test on seedling expansion factor. SEEDLING.TPA_UNADJ is a per-seedling expansion factor if it takes (almost) one value
+unique(round(db$SEEDLING$TPA_UNADJ / db$SEEDLING$TREECOUNT, 3))
+# the seedlings are a count of seedlings from a subplot multiplied by a fixed expansion factor
 
-```{r}
-# function to extract data
-extract_juglans_10yr <- function(db_obj, spcd, species_label, in_to_cm = 2.54) {
+# create function to extract data for one species. Get the plot_info, get diameters of trees (and convert to cm), get the numbers of seedlings (with 1.27cm diameter placholder), 
+extract_juglans_interval <- function(db_obj, spcd, species_label, int_spec, visits_tbl,
+                                     plot_ids, in_to_cm = 2.54) {
+  plot_info <- db_obj$PLOT %>%
+    filter(CN %in% plot_ids) %>%
+    transmute(PLT_CN = CN,
+              SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
+              YEAR = coalesce(MEASYEAR, INVYR))
+
   trees_df <- db_obj$TREE %>%
     filter(SPCD == spcd, STATUSCD == 1, !is.na(DIA)) %>%
-    inner_join(
-      db_obj$PLOT %>% select(CN, STATECD, UNITCD, COUNTYCD, PLOT, INVYR, MEASYEAR, REMPER),
-      by = c("PLT_CN" = "CN"),
-      suffix = c("_tree", "")
-    ) %>%
+    inner_join(plot_info, by = "PLT_CN") %>%
     mutate(
-      SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
-      DBH_CM = DIA * in_to_cm,
-      STEM_STAGE = "Tree (>=2.54 cm)",
+      DBH_CM  = DIA * in_to_cm,
+      TPA_W   = TPA_UNADJ,
       SPECIES = species_label
     )
 
   seedlings_df <- db_obj$SEEDLING %>%
     filter(SPCD == spcd, !is.na(TPA_UNADJ)) %>%
-    inner_join(
-      db_obj$PLOT %>% select(CN, STATECD, UNITCD, COUNTYCD, PLOT, INVYR, MEASYEAR, REMPER),
-      by = c("PLT_CN" = "CN"),
-      suffix = c("_seed", "")
-    ) %>%
+    inner_join(plot_info, by = "PLT_CN") %>%
     mutate(
-      SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
-      DBH_CM = 1.27, # Midpoint of 0-2.54 cm (< 1 in)
-      STEM_STAGE = "Seedling (<2.54 cm)",
+      DBH_CM  = 1.27,
+      TPA_W   = TPA_UNADJ,
       SPECIES = species_label
     )
 
-  visits_10yr <- bind_rows(
-    trees_df %>% select(SITE_ID, MEASYEAR),
-    seedlings_df %>% select(SITE_ID, MEASYEAR)
-  ) %>%
-    distinct(SITE_ID, MEASYEAR) %>%
-    mutate(
-      bin_start = floor(MEASYEAR / 10) * 10,
-      TIME_BIN_10YR = paste0(bin_start, "-", bin_start + 9)
-    ) %>%
-    group_by(bin_start, TIME_BIN_10YR) %>%
-    summarise(visits_in_bin = n(), .groups = "drop") %>%
-    arrange(bin_start)
-
   bind_rows(
-    seedlings_df %>% select(SPECIES, SITE_ID, MEASYEAR, DBH_CM, TPA_UNADJ, STEM_STAGE),
-    trees_df %>% select(SPECIES, SITE_ID, MEASYEAR, DBH_CM, TPA_UNADJ, STEM_STAGE)
+    seedlings_df %>% select(SPECIES, SITE_ID, YEAR, DBH_CM, TPA_W),
+    trees_df %>% select(SPECIES, SITE_ID, YEAR, DBH_CM, TPA_W)
   ) %>%
     mutate(
-      bin_start = floor(MEASYEAR / 10) * 10,
-      TIME_BIN_10YR = paste0(bin_start, "-", bin_start + 9)
+      TIME_BIN     = assign_custom_interval(YEAR, int_spec),
+      period_start = int_spec$starts[match(TIME_BIN, int_spec$labels)]
     ) %>%
-    left_join(visits_10yr, by = c("bin_start", "TIME_BIN_10YR")) %>%
-    mutate(
-      tpa_per_visit_weight = ifelse(visits_in_bin > 0, TPA_UNADJ / visits_in_bin, NA_real_)
-    )
+    filter(!is.na(TIME_BIN)) %>%
+    left_join(visits_tbl, by = "TIME_BIN") %>%
+    mutate(tpa_per_visit_weight = TPA_W / visits_in_bin)
 }
 
-bnut_10yr <- extract_juglans_10yr(db, spcd = 601, species_label = "Butternut (601)", in_to_cm = IN_TO_CM)
-walnut_10yr <- extract_juglans_10yr(db, spcd = 602, species_label = "Black Walnut (602)", in_to_cm = IN_TO_CM)
+bnut_df   <- extract_juglans_interval(db, 601, "Butternut (601)",    interval_spec, all_visits, forest_ids, IN_TO_CM)
+walnut_df <- extract_juglans_interval(db, 602, "Black Walnut (602)", interval_spec, all_visits, forest_ids, IN_TO_CM)
 
 species_levels <- c("Butternut (601)", "Black Walnut (602)")
 
-juglans_single_plot_df <- bind_rows(bnut_10yr, walnut_10yr) %>%
+# combine the two species into one long format dataframe
+juglans_single_plot_df <- bind_rows(bnut_df, walnut_df) %>%
   filter(
-    MEASYEAR > 2000,
     is.finite(DBH_CM),
-    is.finite(tpa_per_visit_weight),
     tpa_per_visit_weight > 0
   ) %>%
-  arrange(bin_start)
-
-period_levels <- unique(juglans_single_plot_df$TIME_BIN_10YR)
-n_periods <- length(period_levels)
-
-juglans_single_plot_df <- juglans_single_plot_df %>%
   mutate(
-    SPECIES = factor(SPECIES, levels = species_levels),
-    TIME_BIN_10YR = factor(TIME_BIN_10YR, levels = period_levels)
-  )
+    SPECIES  = factor(SPECIES, levels = species_levels),
+    TIME_BIN = factor(TIME_BIN, levels = period_levels)
+  ) %>%
+  arrange(period_start)
+
+# find which periods have data (in this case, all)
+active_periods <- levels(droplevels(juglans_single_plot_df$TIME_BIN))
+if (length(active_periods) > 0) {
+  period_levels <- active_periods
+  n_periods     <- length(period_levels)
+  juglans_single_plot_df <- juglans_single_plot_df %>%
+    mutate(TIME_BIN = factor(TIME_BIN, levels = period_levels))
+}
 ```
 
-Create plot 1: Butternut (601) & Black Walnut (602) Offset (2.5 cm bins)
+#### ii. Plot the size class distributions. {#sec-IV.2.A.ii}
 
 ```{r}
-BIN_W <- 2.5
+#| column: page
+#| out-width: "100%"
+#| fig-width: 14
+#| fig-height: 18
+#| label: fig-hist-FIAhist1
+#| fig-cap: "Histogram of Diameter Size Class"
+
+MAX_DBH_BIN  <- 70     # Upper bound (cm) for display
+
+all_bin_starts <- seq(0, MAX_DBH_BIN - BIN_W, by = BIN_W)
+
+spread_factor <- min(0.86, 0.56 + 0.04 * max(n_periods, 1))
+bar_factor    <- max(0.50, spread_factor - 0.06)
 
 bnut_palette <- setNames(
-  colorRampPalette(c("#fdbb84", "#f16913", "#7f2704"))(n_periods),
+  colorRampPalette(c("#fdd49e", "#f16913", "#7f2704"))(max(n_periods, 1)),
   period_levels
 )
 
 walnut_palette <- setNames(
-  colorRampPalette(c("#9ecae1", "#2171b5", "#08306b"))(n_periods),
+  colorRampPalette(c("#bdd7e7", "#2171b5", "#08306b"))(max(n_periods, 1)),
   period_levels
 )
 
-series_offsets <- expand.grid(
-  SPECIES = factor(species_levels, levels = species_levels),
-  TIME_BIN_10YR = factor(period_levels, levels = period_levels),
-  KEEP.OUT.ATTRS = FALSE,
-  stringsAsFactors = FALSE
-) %>%
-  arrange(SPECIES, TIME_BIN_10YR) %>%
-  mutate(
-    series_idx = row_number(),
-    n_series = n(),
-    span_w = BIN_W * 0.86,
-    sub_bar_w = (BIN_W * 0.80) / n_series,
-    rel_offset = ((series_idx - (n_series + 1) / 2) / n_series) * span_w,
-    SPECIES_PERIOD = factor(
-      paste(SPECIES, TIME_BIN_10YR, sep = " | "),
-      levels = paste(SPECIES, TIME_BIN_10YR, sep = " | ")
+prep_fia_species_offset <- function(df, target_species, period_lvls, bin_w = BIN_W, bin_starts = all_bin_starts) {
+  series_grid <- expand.grid(
+    PERIOD = period_lvls,
+    stringsAsFactors = FALSE
+  ) %>%
+    arrange(factor(PERIOD, levels = period_lvls)) %>%
+    mutate(
+      series_idx = row_number(),
+      n_series   = n(),
+      span_w     = bin_w * spread_factor,
+      sub_bar_w  = (bin_w * bar_factor) / n_series,
+      rel_offset = ((series_idx - (n_series + 1) / 2) / n_series) * span_w,
+      series_key = factor(PERIOD, levels = period_lvls)
     )
-  )
 
-binned_offset_df <- juglans_single_plot_df %>%
-  mutate(bin_start = floor(DBH_CM / BIN_W) * BIN_W) %>%
-  filter(bin_start < 50) %>%
-  group_by(SPECIES, TIME_BIN_10YR, bin_start, .drop = FALSE) %>%
-  summarise(
-    mean_tpa_per_visit = sum(tpa_per_visit_weight, na.rm = TRUE),
-    .groups = "drop"
-  ) %>%
-  inner_join(series_offsets, by = c("SPECIES", "TIME_BIN_10YR")) %>%
-  mutate(x_pos = bin_start + (BIN_W / 2) + rel_offset)
+  df %>%
+    filter(as.character(SPECIES) == target_species) %>%
+    mutate(bin_start = floor(DBH_CM / bin_w) * bin_w) %>%
+    filter(bin_start < MAX_DBH_BIN) %>%
+    group_by(PERIOD = as.character(TIME_BIN), bin_start) %>%
+    summarise(
+      value = sum(tpa_per_visit_weight, na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    complete(
+      PERIOD = period_lvls,
+      bin_start = bin_starts,
+      fill = list(value = 0)
+    ) %>%
+    inner_join(series_grid, by = "PERIOD") %>%
+    mutate(x_pos = bin_start + (bin_w / 2) + rel_offset)
+}
 
-ggplot(binned_offset_df, aes(x = x_pos, y = mean_tpa_per_visit, group = SPECIES_PERIOD)) +
-  geom_col(
-    data = ~ filter(.x, SPECIES == "Butternut (601)"),
-    aes(fill = TIME_BIN_10YR, width = sub_bar_w),
-    color = "#5c1d00",
-    alpha = 0.92,
-    linewidth = 0.4
-  ) +
-  scale_fill_manual(
-    name = "Butternut (601)\n[Orange Shades by Decade]",
-    values = bnut_palette,
-    drop = FALSE
-  ) +
-  new_scale_fill() +
-  geom_col(
-    data = ~ filter(.x, SPECIES == "Black Walnut (602)"),
-    aes(fill = TIME_BIN_10YR, width = sub_bar_w),
-    color = "#082046",
-    alpha = 0.92,
-    linewidth = 0.4
-  ) +
-  scale_fill_manual(
-    name = "Black Walnut (602)\n[Blue Shades by Decade]",
-    values = walnut_palette,
-    drop = FALSE
-  ) +
-  geom_vline(xintercept = IN_TO_CM, linetype = "dashed", color = "black", linewidth = 0.6) +
-  scale_x_continuous(breaks = seq(0, 50, by = BIN_W)) +
-  labs(
-    title = "Butternut and Black Walnut Size Distributions Across 10-Year Intervals",
-    subtitle = "All Species & 10-Year Bins Offset (2.5 cm Breaks, < 50 cm)",
-    x = "DBH (cm)",
-    y = "Mean Unadjusted TPA per Visit in Period"
-  ) +
-  expand_limits(y = 0) +
-  theme_minimal() +
-  theme(
-    axis.text.x = element_text(color = "black", size = 8, angle = 45, hjust = 1),
-    panel.grid.minor.x = element_blank()
-  )
-```
+bnut_offset_df   <- prep_fia_species_offset(juglans_single_plot_df, "Butternut (601)",    period_levels)
+walnut_offset_df <- prep_fia_species_offset(juglans_single_plot_df, "Black Walnut (602)", period_levels)
 
-Plot 2; plot FIA data withe GRSM data
-
-```{r}
-BIN_W <- 2.5
-all_bin_starts <- seq(0, 47.5, by = BIN_W)
-
-# TOP PANEL DATA: FIA Butternut (601) & Black Walnut (602)
-fia_series_grid <- expand.grid(
-  SOURCE = species_levels,
-  PERIOD = period_levels,
-  stringsAsFactors = FALSE
-) %>%
-  mutate(
-    SOURCE = factor(SOURCE, levels = species_levels),
-    series_key = paste(SOURCE, PERIOD, sep = " | ")
-  ) %>%
-  arrange(SOURCE, PERIOD) %>%
-  mutate(
-    series_idx = row_number(),
-    n_series = n(),
-    span_w = BIN_W * 0.86,
-    sub_bar_w = (BIN_W * 0.80) / n_series,
-    rel_offset = ((series_idx - (n_series + 1) / 2) / n_series) * span_w,
-    series_key = factor(series_key, levels = series_key)
-  )
-
-fia_offset_df <- juglans_single_plot_df %>%
-  mutate(bin_start = floor(DBH_CM / BIN_W) * BIN_W) %>%
-  filter(bin_start < 50) %>%
-  group_by(SOURCE = as.character(SPECIES), PERIOD = as.character(TIME_BIN_10YR), bin_start) %>%
-  summarise(
-    value = sum(tpa_per_visit_weight, na.rm = TRUE),
-    .groups = "drop"
-  ) %>%
-  mutate(SOURCE = factor(SOURCE, levels = species_levels)) %>%
-  complete(
-    nesting(SOURCE, PERIOD),
-    bin_start = all_bin_starts,
-    fill = list(value = 0)
-  ) %>%
-  inner_join(fia_series_grid, by = c("SOURCE", "PERIOD")) %>%
-  mutate(x_pos = bin_start + (BIN_W / 2) + rel_offset)
-
-# BOTTOM PANEL DATA: dat_long (2010 vs. 2026)
 dat_long_periods <- sort(unique(as.character(dat_long$year)))
 
 dat_long_series_grid <- expand.grid(
-  SOURCE = "dat_long (Plot)",
   PERIOD = dat_long_periods,
   stringsAsFactors = FALSE
 ) %>%
   arrange(PERIOD) %>%
   mutate(
     series_idx = row_number(),
-    n_series = n(),
-    span_w = BIN_W * 0.70,
-    sub_bar_w = (BIN_W * 0.64) / n_series,
+    n_series   = n(),
+    span_w     = BIN_W * 0.70,
+    sub_bar_w  = (BIN_W * 0.64) / n_series,
     rel_offset = ((series_idx - (n_series + 1) / 2) / n_series) * span_w,
     series_key = factor(PERIOD, levels = dat_long_periods)
   )
@@ -1365,18 +1498,18 @@ dat_long_series_grid <- expand.grid(
 dat_long_offset_df <- dat_long %>%
   filter(is.finite(DBH_cm_mod), DBH_cm_mod >= 0) %>%
   mutate(bin_start = floor(DBH_cm_mod / BIN_W) * BIN_W) %>%
-  filter(bin_start < 50) %>%
-  group_by(SOURCE = "dat_long (Plot)", PERIOD = as.character(year), bin_start) %>%
+  filter(bin_start < MAX_DBH_BIN) %>%
+  group_by(PERIOD = as.character(year), bin_start) %>%
   summarise(
     value = n(),
     .groups = "drop"
   ) %>%
   complete(
-    nesting(SOURCE, PERIOD),
+    PERIOD = dat_long_periods,
     bin_start = all_bin_starts,
     fill = list(value = 0)
   ) %>%
-  inner_join(dat_long_series_grid, by = c("SOURCE", "PERIOD")) %>%
+  inner_join(dat_long_series_grid, by = "PERIOD") %>%
   mutate(x_pos = bin_start + (BIN_W / 2) + rel_offset)
 
 dat_long_palette <- setNames(
@@ -1384,40 +1517,27 @@ dat_long_palette <- setNames(
   dat_long_periods
 )
 
-# BUILD TOP & BOTTOM PLOTS WITH MATCHING 2.5 CM X-AXIS
-p_fia <- ggplot(fia_offset_df, aes(x = x_pos, y = value, group = series_key)) +
+interval_label_tag <- paste0(INTERVAL_YRS, "-Yr Intervals (", paste(period_levels, collapse = ", "), ")")
+
+p_walnut <- ggplot(walnut_offset_df, aes(x = x_pos, y = value, group = series_key)) +
   geom_col(
-    data = ~ filter(.x, SOURCE == "Butternut (601)"),
-    aes(fill = PERIOD, width = sub_bar_w),
-    color = "#5c1d00",
-    alpha = 0.92,
-    linewidth = 0.35
-  ) +
-  scale_fill_manual(
-    name = "Butternut (601)\n[Orange = Decade]",
-    values = bnut_palette,
-    drop = FALSE
-  ) +
-  new_scale_fill() +
-  geom_col(
-    data = ~ filter(.x, SOURCE == "Black Walnut (602)"),
-    aes(fill = PERIOD, width = sub_bar_w),
+    aes(fill = series_key, width = sub_bar_w),
     color = "#082046",
     alpha = 0.92,
     linewidth = 0.35
   ) +
   scale_fill_manual(
-    name = "Black Walnut (602)\n[Blue = Decade]",
+    name = paste0("Black Walnut (602)\n[Blue = ", INTERVAL_YRS, "-Yr Bin]"),
     values = walnut_palette,
     drop = FALSE
   ) +
   geom_vline(xintercept = IN_TO_CM, linetype = "dashed", color = "black", linewidth = 0.6) +
-  scale_x_continuous(breaks = seq(0, 50, by = BIN_W), limits = c(0, 50), expand = c(0.01, 0.01)) +
+  scale_x_continuous(breaks = seq(0, MAX_DBH_BIN, by = BIN_W), limits = c(0, MAX_DBH_BIN), expand = c(0.01, 0.01)) +
   labs(
-    title = "DBH Size Distributions: FIA (Butternut & Black Walnut) vs. GRSM data",
-    subtitle = "2.5 cm Breaks (< 50 cm) | Top: FIA Regional Benchmarks | Bottom: Plot Survey (dat_long)",
+    title = "DBH Size Distributions: FIA Black Walnut (602), FIA Butternut (601) & GRSM Data",
+    subtitle = paste0(BIN_W, " cm Breaks (< ", MAX_DBH_BIN, " cm) | ", interval_label_tag),
     x = NULL,
-    y = "Mean Unadjusted TPA\nper Visit (FIA)"
+    y = "Mean Unadjusted TPA per\nForested Plot Visit (602)"
   ) +
   expand_limits(y = 0) +
   theme_minimal(base_size = 13) +
@@ -1428,9 +1548,35 @@ p_fia <- ggplot(fia_offset_df, aes(x = x_pos, y = value, group = series_key)) +
     plot.title = element_text(face = "bold", hjust = 0.5, size = rel(1.1))
   )
 
+p_bnut <- ggplot(bnut_offset_df, aes(x = x_pos, y = value, group = series_key)) +
+  geom_col(
+    aes(fill = series_key, width = sub_bar_w),
+    color = "#5c1d00",
+    alpha = 0.92,
+    linewidth = 0.35
+  ) +
+  scale_fill_manual(
+    name = paste0("Butternut (601)\n[Orange = ", INTERVAL_YRS, "-Yr Bin]"),
+    values = bnut_palette,
+    drop = FALSE
+  ) +
+  geom_vline(xintercept = IN_TO_CM, linetype = "dashed", color = "black", linewidth = 0.6) +
+  scale_x_continuous(breaks = seq(0, MAX_DBH_BIN, by = BIN_W), limits = c(0, MAX_DBH_BIN), expand = c(0.01, 0.01)) +
+  labs(
+    x = NULL,
+    y = "Mean Unadjusted TPA per\nForested Plot Visit (601)"
+  ) +
+  expand_limits(y = 0) +
+  theme_minimal(base_size = 13) +
+  theme(
+    axis.text.x = element_blank(),
+    axis.text.y = element_text(color = "black", size = 9),
+    panel.grid.minor.x = element_blank()
+  )
+
 p_dat_long <- ggplot(dat_long_offset_df, aes(x = x_pos, y = value, group = series_key)) +
   geom_col(
-    aes(fill = PERIOD, width = sub_bar_w),
+    aes(fill = series_key, width = sub_bar_w),
     color = "#2d1448",
     alpha = 0.92,
     linewidth = 0.35
@@ -1441,113 +1587,755 @@ p_dat_long <- ggplot(dat_long_offset_df, aes(x = x_pos, y = value, group = serie
     drop = FALSE
   ) +
   geom_vline(xintercept = IN_TO_CM, linetype = "dashed", color = "black", linewidth = 0.6) +
-  scale_x_continuous(breaks = seq(0, 50, by = BIN_W), limits = c(0, 50), expand = c(0.01, 0.01)) +
+  scale_x_continuous(breaks = seq(0, MAX_DBH_BIN, by = BIN_W), limits = c(0, MAX_DBH_BIN), expand = c(0.01, 0.01)) +
   labs(
     x = "DBH (cm)",
-    y = "Stem Count\n(GRSM)",
-    caption = "Figure 4. Histogram of Diameter Size Class"
+    y = "Stem Count\n(GRSM)"
   ) +
   expand_limits(y = 0) +
   theme_minimal(base_size = 13) +
   theme(
     axis.text.x = element_text(color = "black", size = 8, angle = 45, hjust = 1),
     axis.text.y = element_text(color = "black", size = 9),
-    panel.grid.minor.x = element_blank(),
-    plot.caption = element_text(hjust = 0, size = rel(1.0), face = "bold", color = "black"),
-    plot.caption.position = "plot"
+    panel.grid.minor.x = element_blank()
   )
 
-# Stack vertically with aligned x-axes and independent y-axes
-(p_fia / p_dat_long) +
-  plot_layout(heights = c(1.2, 1))
+(p_walnut / p_bnut / p_dat_long) +
+  plot_layout(heights = c(1, 1, 1))
 ```
 
-Plot Butternut
+#### iii. Plot the size class distributions with seedlings excluded. {#sec-IV.2.A.iii}
 
 ```{r}
-#| eval: false
-#| echo: false
-#| output: false
 #| column: page
 #| out-width: "100%"
-#| fig-width: 12
-#| fig-height: 12
+#| fig-width: 14
+#| fig-height: 18
+#| label: fig-hist-FIAhist2
+#| fig-cap: "Histogram of Diameter Size Class (seedlings excluded)"
 
-bnut_trees_all <- db$TREE %>%
-  filter(SPCD == 601, STATUSCD == 1, !is.na(DIA)) %>%
-  inner_join(
-    db$PLOT %>% select(CN, STATECD, UNITCD, COUNTYCD, PLOT, INVYR, MEASYEAR, REMPER),
-    by = c("PLT_CN" = "CN"),
-    suffix = c("_tree", "")
-  ) %>%
-  mutate(
-    SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
-    DBH_CM = DIA * IN_TO_CM,
-    STEM_STAGE = "Tree (>=2.54 cm)"
-  )
-
-# FIA does not record individual DIA for seedlings; place at 1.27 cm (midpoint of 0-2.54 cm)
-bnut_seedlings_all <- db$SEEDLING %>%
-  filter(SPCD == 601, !is.na(TPA_UNADJ)) %>%
-  inner_join(
-    db$PLOT %>% select(CN, STATECD, UNITCD, COUNTYCD, PLOT, INVYR, MEASYEAR, REMPER),
-    by = c("PLT_CN" = "CN"),
-    suffix = c("_seed", "")
-  ) %>%
-  mutate(
-    SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
-    DBH_CM = 1.27,
-    STEM_STAGE = "Seedling (<2.54 cm)"
-  )
-
-all_bnut_sites <- union(
-  unique(bnut_trees_all$SITE_ID),
-  unique(bnut_seedlings_all$SITE_ID)
-)
-
-message("Total TN sites containing butternut: ", length(all_bnut_sites))
-
-# Track measurement history per site across all walnut records
-bnutvisits_per_site <- bind_rows(
-  bnut_trees_all %>% select(SITE_ID, MEASYEAR),
-  bnut_seedlings_all %>% select(SITE_ID, MEASYEAR)
-) %>%
-  group_by(SITE_ID) %>%
-  summarise(
-    n_visits = n_distinct(MEASYEAR),
-    first_year = min(MEASYEAR),
-    last_year = max(MEASYEAR),
-    span_years = last_year - first_year,
-    .groups = "drop"
-  )
-
-bnuttotal_visits_all_sites <- sum(bnutvisits_per_site$n_visits)
-
-# 5. Combine unbinned individual tree and seedling records with area-adjusted per-visit TPA weight
-bnut_continuous_all <- bind_rows(
-  bnut_seedlings_all %>% select(SITE_ID, MEASYEAR, DBH_CM, TPA_UNADJ, STEM_STAGE),
-  bnut_trees_all %>% select(SITE_ID, MEASYEAR, DBH_CM, TPA_UNADJ, STEM_STAGE)
-) %>%
-  mutate(tpa_per_visit_weight = TPA_UNADJ / bnuttotal_visits_all_sites)
-
-# 6. Continuous histogram binned only at ggplot display (e.g., 2.54 cm = 1 in, or 5 cm bins)
-ggplot(bnut_continuous_all, aes(x = DBH_CM, weight = tpa_per_visit_weight, fill = STEM_STAGE)) +
-  geom_histogram(binwidth = 2.54, boundary = 0, closed = "left", color = "white", linewidth = 0.25) +
-  geom_vline(xintercept = IN_TO_CM, linetype = "dashed", color = "black", linewidth = 0.6) +
-  scale_fill_manual(values = c("Seedling (<2.54 cm)" = "#7aa95c", "Tree (>=2.54 cm)" = "#2c5e3b")) +
-  labs(
-    title = "Area-Adjusted Butternut Density Across All Butternut Sites (TN)",
-    subtitle = paste0(
-      "n = ", length(all_bnut_sites),
-      " sites | Continuous DBH (cm), Binned Only for Display | Mean Unadjusted TPA per Visit"
-    ),
-    x = "DBH (cm)",
-    y = "Mean Trees / Seedlings Per Acre (Unadjusted)",
-    fill = "Stage"
-  ) +
-  expand_limits(y = 0) +
-  theme_minimal()
+(
+  (p_walnut   %+% (walnut_offset_df   %>% filter(bin_start >= 2.5))) /
+  (p_bnut     %+% (bnut_offset_df     %>% filter(bin_start >= 2.5))) /
+  (p_dat_long %+% (dat_long_offset_df %>% filter(bin_start >= 2.5)))
+) + plot_layout(heights = c(1, 1, 1))
 ```
+
+### B. Do the distributions between years and between butternut and black walnut differ? {#sec-IV.2.B}
+
+#### i. Extract counts data from FIA sites for Butternut and Black Walnut (to use as control). {#sec-IV.2.B.i}
+
+```{r}
+SPP_LABELS  <- c(`601` = "Butternut", `602` = "Black Walnut")
+MIN_YEAR    <- 2000
+END_YEAR    <- 2025
+SIZE_LEVELS <- c("Seedling", "Smallest (2.5-7.5 cm)", "Small (7.5-12.5 cm)", "Medium (12.5-17.5 cm)", "Large (17.5-22.5 cm)", "Largest (22.5+ cm)")
+
+bins       <- c(2000, 2005, 2010, 2015, 2020, END_YEAR)
+bin_labels <- c("2000-04", "2005-09", "2010-14", "2015-19", "2020-25")
+
+# Get number of plot visits (the denominator), including visits with zero stems
+plot_visits <- db$PLOT %>%
+  filter(CN %in% forest_ids) %>%
+  transmute(
+    PLT_CN  = CN,
+    SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
+    YEAR    = coalesce(MEASYEAR, INVYR)
+  ) %>%
+  filter(!is.na(YEAR), YEAR >= MIN_YEAR, YEAR <= END_YEAR)
+
+# Get stem counts per plot visit x species x size class
+trees <- db$TREE %>%
+  filter(SPCD %in% c(601, 602), STATUSCD == 1, !is.na(DIA)) %>%
+  transmute(
+    PLT_CN, SPCD,
+    DBH_CM = DIA * 2.54,
+    size_class = cut(DBH_CM, breaks = c(0, 7.5, 12.5, 17.5, 22.5, Inf), right = FALSE,
+                     labels = SIZE_LEVELS[2:6]),
+    n = 1L
+  )
+
+seedlings <- db$SEEDLING %>%
+  filter(SPCD %in% c(601, 602)) %>%
+  transmute(PLT_CN, SPCD, size_class = factor("Seedling", levels = SIZE_LEVELS),
+            n = as.integer(coalesce(TREECOUNT, 0)))
+
+counts <- bind_rows(
+  trees %>% select(PLT_CN, SPCD, size_class, n),
+  seedlings
+) %>%
+  mutate(size_class = factor(as.character(size_class), levels = SIZE_LEVELS)) %>%
+  group_by(PLT_CN, SPCD, size_class) %>%
+  summarise(n = sum(n), .groups = "drop") %>%
+  filter(n > 0)
+
+# Restrict to plots where either species ever occurred, then add zeros
+ever_sites <- plot_visits %>%
+  inner_join(counts %>% distinct(PLT_CN), by = "PLT_CN") %>%
+  distinct(SITE_ID)
+
+model_df <- plot_visits %>%
+  filter(SITE_ID %in% ever_sites$SITE_ID) %>%
+  tidyr::crossing(
+    SPCD = c(601L, 602L),
+    size_class = factor(SIZE_LEVELS, levels = SIZE_LEVELS)
+  ) %>%
+  left_join(counts %>% mutate(SPCD = as.integer(SPCD)),
+            by = c("PLT_CN", "SPCD", "size_class")) %>%
+  mutate(
+    n       = replace_na(n, 0L),
+    species = factor(SPP_LABELS[as.character(SPCD)], levels = c("Black Walnut", "Butternut")),
+    year_c  = (YEAR - 2010) / 10,
+    period  = cut(YEAR, breaks = bins, labels = bin_labels)
+  )
+```
+
+#### ii. Hypothesis test using GLMM. {#sec-IV.2.B.ii}
+
+Run hypothesis test on species x size_class x year interaction with GLMM using stem count as a function of species by size class by year with site location as a random effect. Using a negative binomial distribution (variance grows faster than mean, for count data).
+
+Modeling n (number of stems per site) as a function of species, size class, and year. The hypothesis is that butternut is losing more small to intermediate stems relative to black walnut (acting as control). Overall I would expect the least decline in the seedling class, the greatest decline in small stems, and a more moderate decline in larger stems. The overall hypothesis test can be summarized as "is butternut's size class distribution changing through time relative to black walnut's? Two hypothesis tests here: (1) does giving "site by species" its own intercept improve the model? If so, include this as a random effect (not just site alone, site: species). (2) is there a significant three way interaction between species, site, and year? To test this, create a reduced model without the 3-way interaction and use ANOVA and AIC to compare the two models. If the full model is "better" (lower AIC, significant p-value in the anova), then there is a significant effect of species, size class, and year.
+
+##### Load models.
+
+```{r}
+# Run models
+#fit_full <- glmmTMB(
+#  n ~ species * size_class * year_c + (1 | SITE_ID),
+#  family = nbinom2, data = model_df)
+
+#fit_full2 <- glmmTMB(
+#  n ~ species * size_class * year_c + (1 | SITE_ID) + (1 | SITE_ID:species),
+#  family = nbinom2, data = model_df)
+
+#fit_reduced2 <- glmmTMB(
+#  n ~ (species + size_class + year_c)^2 + (1 | SITE_ID) + (1 | SITE_ID:species),
+#  family = nbinom2, data = model_df)
+##########################################
+
+# load models (already ran)
+fit_full<-readRDS("fit_full")
+fit_full2<-readRDS("fit_full2")
+fit_reduced2<-readRDS("fit_reduced2")
+
+##########################################
+```
+
+##### Does including a site by species interaction term improve the model?
+
+```{r}
+anova(fit_full, fit_full2)
+```
+
+Yes, including a site by species interaction term improves the model.
+
+##### Does including the 3-way interaction term improve the model (species by year by size class interaction)? This is the hypothesis test.
+
+```{r}
+anova(fit_reduced2, fit_full2)
+AIC(fit_reduced2, fit_full2)
+```
+
+Yes, the 3-way interaction term improves the model.
+
+##### Insepct the model and plot the stem density change per decade of butternut size classes relative to black walnut. Values below 1 indicate that butternut stem density is falling relative to black walnut.
+
+```{r}
+#| label: fig-modelFIA
+#| fig-cap: "Is butternut changing differently from black walnut, by size class? (Plot 1)"
+
+summary(fit_full2)
+
+trends2 <- emtrends(fit_full2, ~ species * size_class, var = "year_c")
+
+contr2 <- pairs(trends2, by = "size_class", reverse = TRUE)
+contr_df2 <- as.data.frame(confint(contr2)) %>%
+  mutate(across(c(estimate, asymp.LCL, asymp.UCL), exp))  # ratio of change rates
+
+contr_df2
+
+ggplot(contr_df2, aes(x = size_class, y = estimate, ymin = asymp.LCL, ymax = asymp.UCL)) +
+  geom_hline(yintercept = 1, linetype = "dashed") +
+  geom_pointrange() +
+  scale_y_log10() +
+  labs(
+    x = NULL,
+    y = "Butternut / Black Walnut\nratio of per-decade change in stem density"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(axis.text.x = element_text(angle = 25, hjust = 1))
+```
+
+##### Plot butternut relative stem density per period per size class.
+
+```{r}
+#| label: fig-modelFIA2
+#| fig-cap: "Is butternut changing differently from black walnut, by size class? (Plot 2)"
+
+#fit_p <- get_fit("fit_p",
+#  n ~ species * size_class * period + (1 | SITE_ID) + (1 | SITE_ID:species))
+
+fit_p<-readRDS("fit_p")
+
+emm_p <- emmeans(fit_p, ~ species | size_class + period)
+ratio_p <- confint(contrast(emm_p, "revpairwise")) %>%
+  as.data.frame() %>%
+  mutate(across(c(estimate, asymp.LCL, asymp.UCL), exp))
+
+ggplot(ratio_p, aes(period, estimate, ymin = asymp.LCL, ymax = asymp.UCL, group = 1)) +
+  geom_hline(yintercept = 1, linetype = "dashed") +
+  geom_pointrange() + geom_line() +
+  facet_wrap(~ size_class, scales = "free_y") + scale_y_log10() +
+  labs(y = "Butternut / Black Walnut stem density ratio", x = NULL)
+```
+
+#### iii. How much is occupancy and abundance changing across sites (using a subset of sites that were revisited)? {#sec-IV.2.B.iii}
+
+Occupancy refers to the number of sites containing butternut while abundance refers to the number of butternut stems within sites. While correlated, occupancy change is dependent on the number of stems at each site and site level mortality. While loss of abundance can be regained if regeneration and survival is improved, occupancy is much harder to regain unless there are nearby sites that retain occupancy.
+
+```{r}
+#| label: fig-modelFIA3
+#| fig-cap: "Change in abundance and occupancy by 5-year bin"
+
+include_seedlings <- FALSE    # FALSE = trees >= 2.5 cm only
+same_sites_only   <- FALSE    # TRUE = only sites visited in every period
+last_yr <- 2025
+sp_cols <- c("Black Walnut" = "#2171b5", "Butternut" = "#e6550d")
+
+# count plot visits
+site_period <- model_df %>%
+  filter(YEAR <= last_yr, !is.na(period)) %>%
+  filter(include_seedlings | size_class != "Seedling") %>%
+  group_by(SITE_ID, PLT_CN, period, species) %>%
+  summarise(total = sum(n), .groups = "drop")
+
+if (same_sites_only) {
+  keep_sites <- site_period %>%
+    distinct(SITE_ID, period) %>%
+    count(SITE_ID) %>%
+    filter(n == length(bin_labels))
+  site_period <- site_period %>% filter(SITE_ID %in% keep_sites$SITE_ID)
+}
+
+# average across visits if a site was visited twice within a period, calculate percent change from the first period to the second period
+tab <- site_period %>%
+  group_by(SITE_ID, period, species) %>%
+  summarise(total = mean(total), .groups = "drop") %>%
+  group_by(species, period) %>%
+  summarise(
+    sites     = n(),
+    abundance = mean(total),
+    occupancy = 100 * mean(total > 0),
+    .groups = "drop"
+  ) %>%
+  group_by(species) %>%
+  mutate(
+    abund_chg_pct = 100 * (abundance / first(abundance) - 1),
+    occ_chg_pct   = 100 * (occupancy / first(occupancy) - 1)
+  ) %>%
+  ungroup()
+
+# put data in long format
+chg_long <- tab %>%
+  select(species, period, Abundance = abund_chg_pct, Occupancy = occ_chg_pct) %>%
+  pivot_longer(c(Abundance, Occupancy), names_to = "metric", values_to = "pct_change")
+
+# make a plot
+p_change <- ggplot(chg_long, aes(period, pct_change, color = species, group = species)) +
+  geom_hline(yintercept = 0, color = "grey60") +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.5) +
+  geom_text(aes(label = sprintf("%+.0f%%", pct_change)),
+            vjust = -1, size = 3, show.legend = FALSE) +
+  facet_wrap(~ metric) +
+  scale_color_manual(values = sp_cols, name = NULL) +
+  scale_y_continuous(expand = expansion(mult = 0.15)) +
+  labs(x = NULL, y = paste0("Change relative to ", bin_labels[1], " (%)"),
+       title = "") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom", axis.text.x = element_text(angle = 30, hjust = 1),
+        strip.text = element_text(face = "bold"))
+
+p_change
+```
+
+#### iv. What percentage of sites visited from 2000-2007 still had butternut if revisited from 2020-2026? {#sec-IV.2.B.iv}
+
+```{r}
+early_yrs <- 2000:2007
+late_windows <- list("2020-26" = 2020:2026)
+
+site_year <- model_df %>%
+  filter(include_seedlings | size_class != "Seedling") %>%
+  group_by(SITE_ID, PLT_CN, YEAR, species) %>%
+  summarise(total = sum(n), .groups = "drop")
+
+early_occ <- site_year %>%
+  filter(YEAR %in% early_yrs) %>%
+  group_by(species, SITE_ID) %>%
+  summarise(occupied_early = any(total > 0), .groups = "drop") %>%
+  filter(occupied_early)
+
+n_early <- early_occ %>% count(species, name = "n_occupied_2000_07")
+n_early
+late_status <- bind_rows(lapply(names(late_windows), function(lab) {
+  site_year %>%
+    filter(YEAR %in% late_windows[[lab]]) %>%
+    group_by(species, SITE_ID) %>%
+    summarise(present_late = any(total > 0), .groups = "drop") %>%
+    mutate(window = lab)
+}))
+
+retention <- early_occ %>%
+  inner_join(late_status, by = c("species", "SITE_ID")) %>%
+  group_by(species, window) %>%
+  summarise(sites_revisited = n(),
+            n_lost = sum(!present_late),
+            pct_lost = 100 * n_lost / sites_revisited,
+            pct_still_present = 100 - pct_lost,
+            .groups = "drop") %>%
+  left_join(n_early, by = "species") %>%
+  mutate(window = factor(window, levels = names(late_windows)),
+         not_revisited = n_occupied_2000_07 - sites_revisited) %>%
+  arrange(species, window)
+
+kable(retention, digits = 1,
+      caption = "Sites with the species in 2000-2007 that lacked it in later windows")
+```
+
+#### v. Create a continuous annual mortality curve. {#sec-IV.2.B.v}
+
+In progress...
+
+```{r}
+#| label: fig-modelFIA4
+#| fig-cap: "Annual mortality probability as a function of DBH for butternut and black walnut. Ribbons are 95% confidence intervals (predicted for 2010); the lower panel shows the number of trees followed (light) and the number that died (dark) in 5 cm bins."
+#| fig-width: 6
+#| fig-height: 7
+
+MIN_YEAR    <- 2000
+END_YEAR    <- 2025
+
+annual_only <- TRUE   # TRUE = only pairs of annual-inventory visits, REMPER 3-12 yrs
+
+# Remeasured plot pairs, links plots that were visited, restricts to focal years, 
+pairs_df <- db$PLOT %>%
+  transmute(PLT_CN = CN, PREV_PLT_CN, REMPER, KINDCD, PLOT_STATUS_CD, STATECD,
+            SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
+            YEAR = coalesce(MEASYEAR, INVYR)) %>%
+  filter(PLOT_STATUS_CD == 1, !is.na(PREV_PLT_CN), REMPER > 0) %>%
+  left_join(db$PLOT %>% transmute(PREV_PLT_CN = CN, PREV_KINDCD = KINDCD),
+            by = "PREV_PLT_CN") %>%
+  filter(SITE_ID %in% ever_sites$SITE_ID, YEAR >= MIN_YEAR, YEAR <= END_YEAR) %>%
+  mutate(year_c = (YEAR - 2010) / 10)
+
+if (annual_only) {
+  pairs_df <- pairs_df %>%
+    filter(KINDCD %in% c(1, 2), PREV_KINDCD %in% c(1, 2), REMPER >= 3, REMPER <= 12)
+} #filter out pairs with KINDCD 0 (different protocol) 
+
+# Fate of live trees between consecutive visits
+t1 <- db$TREE %>%
+  filter(SPCD %in% c(601, 602), STATUSCD == 1, !is.na(DIA),
+         PLT_CN %in% pairs_df$PREV_PLT_CN) %>%
+  transmute(PREV_TRE_CN = CN, PREV_PLT_CN = PLT_CN, SPCD, DIA1 = DIA, TPA1 = TPA_UNADJ)
+
+t2 <- db$TREE %>%
+  filter(SPCD %in% c(601, 602), PLT_CN %in% pairs_df$PLT_CN) %>%
+  transmute(PLT_CN, PREV_TRE_CN, STATUSCD)
+
+fates_all <- t1 %>%
+  inner_join(pairs_df, by = "PREV_PLT_CN") %>%
+  left_join(t2, by = c("PREV_TRE_CN", "PLT_CN")) %>%
+  mutate(
+    species = factor(SPP_LABELS[as.character(SPCD)], levels = c("Black Walnut", "Butternut")),
+    dbh1_cm = DIA1 * 2.54,
+    fate = case_when(
+      STATUSCD == 1 ~ "Survived",
+      STATUSCD == 2 ~ "Died",
+      STATUSCD == 3 ~ "Removed/Cut",
+      STATUSCD == 0 ~ "Not tallied",
+      TRUE          ~ "Unmatched/Missing"
+    )
+  )
+fates_c <- fates_all %>%
+  filter(fate %in% c("Survived", "Died")) %>%
+  mutate(died = as.integer(fate == "Died"))
+
+# Fit continuous mortality model with 
+#fit_mort_c <- glmmTMB(
+#  died ~ species * ns(log(dbh1_cm), df = 3) + year_c + offset(log(REMPER)) + (1 | SITE_ID),  family = binomial(link = "cloglog"), data = fates_c)
+#saveRDS(fit_mort_c, "fit_mort_c")
+
+#fit_mort_l <- glmmTMB(died ~ species * ns(log(dbh1_cm), df=3) + year_c + offset(log(REMPER)) + (1 | SITE_ID), family = binomial(link = "logit"), data = fates_c)
+
+#AIC(fit_mort_c, fit_mort_l)
+#select the cloglog model
+#saveRDS(fit_mort_c,"fit_mort_c")
+
+#models mortality (died) as a function of year, species, dbh at first visit, and their interaction (with log so that small differences in small trees still matter) with natural spline to allow the curve to bend
+# assumes mortality does not change within time periods
+# binomial with a complementary log-log link...
+## treats death as a constant rate process over time
+
+fit_mort_c <- readRDS("fit_mort_c")
+summary(fit_mort_c)
+
+# Annual mortality (2010, typical site) with 95% CI, both species
+pg <- fates_c %>%
+  group_by(species) %>%
+  reframe(dbh1_cm = seq(min(dbh1_cm), max(dbh1_cm), length.out = 200)) %>%
+  mutate(year_c = 0, REMPER = 1, SITE_ID = fates_c$SITE_ID[1])
+pr  <- predict(fit_mort_c, newdata = pg, type = "link", re.form = NA, se.fit = TRUE)
+#inv <- binomial("cloglog")$linkinv
+inv <- binomial("logit")$linkinv
+
+
+pg <- pg %>%
+  mutate(p      = inv(pr$fit),
+         p_low  = inv(pr$fit - 1.96 * pr$se.fit),
+         p_high = inv(pr$fit + 1.96 * pr$se.fit))
+
+grid   <- pg$dbh1_cm[pg$species == "Butternut"]
+p_grid <- pg$p[pg$species == "Butternut"]
+
+sp_cols <- c("Black Walnut" = "#2171b5", "Butternut" = "#e6550d")
+xmax    <- ceiling(quantile(fates_c$dbh1_cm, 0.98) / 5) * 5
+
+ggplot(pg, aes(dbh1_cm, p, color = species, fill = species)) +
+  geom_ribbon(aes(ymin = p_low, ymax = p_high), alpha = 0.2, color = NA) +
+  geom_line(linewidth = 1) +
+  #geom_rug(data = fates_c, aes(x = dbh1_cm, color = species), inherit.aes = FALSE,sides = "b", alpha = 0.1) +
+  scale_color_manual(values = sp_cols, name = NULL) +
+  scale_fill_manual(values = sp_cols, name = NULL) +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 0.1)) +
+  coord_cartesian(xlim = c(0, xmax), ylim=c(0,0.08)) +
+  labs(x = "DBH at first visit (cm)", y = "Annual mortality probability") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom")
+
+```
+
+```{r}
+#| echo: false
+#| output: false
+#| eval: false
+
+sd_site <- as.numeric(attr(VarCorr(fit_mort_c)$cond$SITE_ID, "stddev"))
+u <- qnorm(ppoints(200), 0, sd_site)
+
+ggplot() +
+  geom_ribbon(data = nd, aes(dbh1_cm, ymin = p_low, ymax = p_high, fill = species),
+              alpha = 0.15) +
+  geom_line(data = curves, aes(dbh1_cm, prob, color = species, linetype = curve),
+            linewidth = 1) +
+  scale_color_manual(values = sp_cols, name = NULL) +
+  scale_fill_manual(values = sp_cols, guide = "none") +
+  scale_linetype_manual(values = c("Average across sites" = "solid",
+                                   "Typical site" = "dashed"), name = NULL) +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 0.1)) +
+  coord_cartesian(xlim = c(0, xmax)) +
+  labs(x = "DBH at first visit (cm)", y = "Annual mortality probability") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom")
+
+nd$p_marg <- sapply(seq_len(nrow(nd)), function(i) mean(1 - exp(-exp(pr$fit[i] + u))))
+
+curves <- nd %>%
+  select(species, dbh1_cm, `Typical site` = p, `Average across sites` = p_marg) %>%
+  pivot_longer(c(`Typical site`, `Average across sites`),
+               names_to = "curve", values_to = "prob")
+
+tot <- fates_c %>%
+  group_by(species) %>%
+  summarise(lab = paste0(first(species), " (n = ", format(n(), big.mark = ","),
+                         " trees, ", sum(died), " died)"), .groups = "drop")
+leg_labs <- setNames(tot$lab, tot$species)
+
+xmax <- ceiling(max(rng$hi) / 5) * 5
+
+p_curve <- ggplot(nd, aes(dbh1_cm, p, color = species, fill = species)) +
+  geom_ribbon(aes(ymin = p_low, ymax = p_high), alpha = 0.2, color = NA) +
+  geom_line(linewidth = 1) +
+  scale_color_manual(values = sp_cols, labels = leg_labs, name = NULL) +
+  scale_fill_manual(values = sp_cols, labels = leg_labs, name = NULL) +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 0.1)) +
+  coord_cartesian(xlim = c(0, xmax)) +
+  labs(x = "DBH at first visit (cm)", y = "Annual mortality probability") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom")
+
+# Sample sizes by 5 cm bin 
+n_bins <- fates_c %>%
+  mutate(bin = floor(dbh1_cm / 5) * 5 + 2.5) %>%
+  group_by(species, bin) %>%
+  summarise(n_trees = n(), n_died = sum(died), .groups = "drop")
+
+p_n <- ggplot(n_bins, aes(x = bin)) +
+  geom_col(aes(y = n_trees, fill = species), alpha = 0.35, width = 4.5) +
+  geom_col(aes(y = n_died,  fill = species), width = 4.5) +
+  facet_wrap(~ species, ncol = 2, scales = "free_y") +
+  scale_fill_manual(values = sp_cols, guide = "none") +
+  coord_cartesian(xlim = c(0, xmax)) +
+  labs(x = "DBH at first visit (cm)", y = "Trees (light) / deaths (dark)") +
+  theme_minimal(base_size = 12) +
+  theme(strip.text = element_text(face = "bold"))
+
+p_curve / p_n + plot_layout(heights = c(3, 1.4))
+
+brks <- c(seq(0, 40, 5), Inf)                       # top bin = 40+ cm
+labs <- c(paste0(head(brks, -2), "-", brks[-c(1, length(brks))]), "40+")
+
+ann <- function(d, yrs) {                           # exact Poisson CI -> annual %
+  ci <- poisson.test(d, yrs)$conf.int
+  c(rate = 100 * (1 - exp(-d / yrs)),
+    lo   = 100 * (1 - exp(-ci[1])),
+    hi   = 100 * (1 - exp(-ci[2])))
+}
+
+mort_tab <- fates_c %>%
+  mutate(dbh_bin = cut(dbh1_cm, brks, labels = labs, right = FALSE)) %>%
+  group_by(species, dbh_bin) %>%
+  summarise(trees = n(), died = sum(died), tree_yrs = sum(REMPER), .groups = "drop") %>%
+  rowwise() %>%
+  mutate(r = list(ann(died, tree_yrs))) %>%
+  ungroup() %>%
+  mutate(ann_mort_pct = sapply(r, `[`, "rate"),
+         ci_95 = sprintf("%.1f-%.1f", sapply(r, `[`, "lo"), sapply(r, `[`, "hi"))) %>%
+  select(species, dbh_bin, trees, died, ann_mort_pct, ci_95)
+
+kable(mort_tab, digits = 2, col.names = c("Species", "DBH bin (cm)", "Trees", "Died",
+      "Annual mortality (%)", "95% CI"),
+      caption = "Annual mortality by DBH bin (pooled, hazard-based)")
+```
+
+#### vi. Simulate decay of populations {#sec-IV.2.B.vi}
+
+In progress...
+
+```{r}
+#| echo: false
+#| output: false
+#| eval: false
+#| label: fig-modelFIA5
+#| fig-cap: "Decay of existing populations; accounting for growth, ingrowth, and mortality"
+#| fig-width: 8
+#| fig-height: 7
+horizon <- 100          # years to project
+n_rep   <- 200          # simulation replicates
+ingrowth_mults <- c("Observed ingrowth" = 1)
+mort_mult <- 1          # e.g. 1.2 = 20% higher annual mortality than the fitted curve
+
+
+# 2. Diameter growth model from surviving remeasured trees
+t2_dia <- db$TREE %>%
+  filter(SPCD == 601) %>%
+  transmute(PLT_CN, PREV_TRE_CN, dbh2_cm = DIA * 2.54)
+
+gr <- bn %>%
+  filter(died == 0) %>%
+  inner_join(t2_dia, by = c("PLT_CN", "PREV_TRE_CN")) %>%
+  mutate(inc = (dbh2_cm - dbh1_cm) / REMPER) %>%
+  filter(!is.na(inc), inc > -0.5, inc < 3)
+
+fit_gr   <- lm(inc ~ log(dbh1_cm), data = gr)
+summary(fit_gr)
+gr_coef  <- coef(fit_gr)
+gr_sigma <- sigma(fit_gr)
+
+# 3. Ingrowth: recruits per occupied plot-year, and their size
+bn_t1_plots <- t1 %>% filter(SPCD == 601) %>% distinct(PREV_PLT_CN)
+
+occ_pairs <- pairs_df %>% filter(PREV_PLT_CN %in% bn_t1_plots$PREV_PLT_CN)
+
+recruits <- db$TREE %>%
+  filter(SPCD == 601, STATUSCD == 1, is.na(PREV_TRE_CN), !is.na(DIA),
+         PLT_CN %in% occ_pairs$PLT_CN)
+
+recruit_rate <- nrow(recruits) / sum(occ_pairs$REMPER)
+recruit_dbh  <- recruits$DIA * 2.54
+
+# 4. Starting population: live butternut at each site's latest visit
+latest <- db$PLOT %>%
+  transmute(PLT_CN = CN, PLOT_STATUS_CD,
+            SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_"),
+            YEAR = coalesce(MEASYEAR, INVYR)) %>%
+  filter(PLOT_STATUS_CD == 1, SITE_ID %in% ever_sites$SITE_ID, YEAR <= END_YEAR) %>%
+  group_by(SITE_ID) %>%
+  slice_max(YEAR, n = 1, with_ties = FALSE) %>%
+  ungroup()
+
+start <- db$TREE %>%
+  filter(SPCD == 601, STATUSCD == 1, !is.na(DIA), PLT_CN %in% latest$PLT_CN) %>%
+  inner_join(latest %>% select(PLT_CN, SITE_ID), by = "PLT_CN") %>%
+  transmute(site = SITE_ID, dbh = DIA * 2.54)
+
+# 5. Simulation
+sim_once <- function(mult) {
+  dbh <- start$dbh; site <- start$site
+  out <- matrix(0L, horizon, 2)
+  for (y in seq_len(horizon)) {
+    p <- approx(grid, p_grid, pmin(pmax(dbh, min(grid)), max(grid)))$y
+    keep <- runif(length(dbh)) > pmin(1, p * mort_mult)
+    dbh <- dbh[keep]; site <- site[keep]
+    if (length(dbh) > 0) {
+      dbh <- dbh + pmax(0, gr_coef[1] + gr_coef[2] * log(dbh) + rnorm(length(dbh), 0, gr_sigma))
+      occ <- unique(site)
+      k   <- rpois(length(occ), recruit_rate * mult)
+      if (sum(k) > 0) {
+        site <- c(site, rep(occ, k))
+        dbh  <- c(dbh, recruit_dbh[sample.int(length(recruit_dbh), sum(k), replace = TRUE)])
+      }
+    }
+    out[y, ] <- c(length(dbh), length(unique(site)))
+  }
+  out
+}
+
+set.seed(1)
+res <- bind_rows(lapply(names(ingrowth_mults), function(s) {
+  bind_rows(lapply(seq_len(n_rep), function(r) {
+    m <- sim_once(ingrowth_mults[[s]])
+    data.frame(scenario = s, rep = r, year = seq_len(horizon),
+               trees = m[, 1], sites = m[, 2])
+  }))
+})) %>%
+  mutate(scenario = factor(scenario, levels = names(ingrowth_mults)))
+
+# 6. Summaries
+n0 <- nrow(start); s0 <- n_distinct(start$site)
+
+band <- res %>%
+  group_by(scenario, year) %>%
+  summarise(across(c(trees, sites),
+                   list(med = median, lo = ~quantile(.x, 0.1), hi = ~quantile(.x, 0.9))),
+            .groups = "drop")
+
+ext <- res %>%
+  group_by(scenario, rep) %>%
+  summarise(yr_zero = if (any(trees == 0)) min(year[trees == 0]) else NA_real_, .groups = "drop") %>%
+  group_by(scenario) %>%
+  summarise(prop_extinct_by_horizon = mean(!is.na(yr_zero)),
+            median_year_all_dead    = median(yr_zero, na.rm = TRUE),
+            lo_10                   = quantile(yr_zero, 0.1, na.rm = TRUE),
+            hi_90                   = quantile(yr_zero, 0.9, na.rm = TRUE))
+
+print(ext)
+cat("Start: ", n0, "trees in", s0, "sites; ingrowth =", round(recruit_rate, 4),
+    "recruits per occupied plot-year\n")
+
+p1 <- ggplot(band, aes(year, trees_med, color = scenario, fill = scenario)) +
+  geom_ribbon(aes(ymin = trees_lo, ymax = trees_hi), alpha = 0.15, color = NA) +
+  geom_line(linewidth = 1) +
+  labs(x = "Years from latest visit", y = "Live butternut trees in sampled plots",
+       color = NULL, fill = NULL) +
+  theme_minimal(base_size = 12)
+
+p1 + theme(legend.position = "bottom")
+```
+
+#### vii. Calculate overall butternut mortality (for sites visited a second time from 2016-2026). {#sec-IV.2.B.vii}
+
+```{r}
+target_statecds <- NULL   # e.g. c(37L, 47L, 51L) for NC, TN, VA
+from_yr <- 2016L          # later visit of each interval falls in from_yr:to_yr
+to_yr   <- 2026L
+
+site_mortality_df <- fates_all %>%
+  filter(species == "Butternut", YEAR >= from_yr, YEAR <= to_yr,
+         is.null(target_statecds) | STATECD %in% target_statecds) %>%
+  group_by(SITE_ID, STATECD) %>%
+  summarise(
+    n_tree_intervals  = n(),
+    n_survived        = sum(fate == "Survived"),
+    n_died_natural    = sum(fate == "Died"),
+    n_removed         = sum(fate == "Removed/Cut"),
+    n_unmatched       = sum(fate == "Unmatched/Missing"),
+    n_not_tallied     = sum(fate == "Not tallied"),
+    n_resolved        = n_survived + n_died_natural,
+    exposure_yrs      = sum(REMPER[fate %in% c("Survived", "Died")]),
+    pct_died_interval = 100 * n_died_natural / n_resolved,
+    pct_mort_total    = 100 * (n_died_natural + n_removed) / n_tree_intervals,
+    tpa_mort_natural  = 100 * sum(TPA1[fate == "Died"], na.rm = TRUE) /
+                        sum(TPA1[fate %in% c("Survived", "Died")], na.rm = TRUE),
+    ann_mort_natural  = 100 * (1 - exp(-n_died_natural / exposure_yrs)),
+    .groups = "drop"
+  ) %>%
+  filter(n_resolved > 0) %>%
+  arrange(STATECD, SITE_ID)
+
+avg_mortality_summary <- site_mortality_df %>%
+  summarise(
+    n_sites_with_bnut       = n(),
+    total_tree_intervals    = sum(n_tree_intervals),
+    mean_interval_length    = mean(exposure_yrs),
+    total_died_natural      = sum(n_died_natural),
+    total_removed           = sum(n_removed),
+    total_unmatched         = sum(n_unmatched),
+    mean_site_pct_died      = mean(pct_died_interval, na.rm = TRUE),
+    sd_site_pct_died        = sd(pct_died_interval, na.rm = TRUE),
+    mean_site_mort_total    = mean(pct_mort_total, na.rm = TRUE),
+    mean_site_tpa_mort      = mean(tpa_mort_natural, na.rm = TRUE),
+    mean_ann_mort_natural   = mean(ann_mort_natural, na.rm = TRUE),
+    pooled_ann_mort_natural = 100 * (1 - exp(-sum(n_died_natural) / sum(exposure_yrs)))
+  )
+
+kable(
+  avg_mortality_summary,
+  digits = 2,
+  caption = paste0("Average Butternut (601) Mortality Across Sites (intervals ending ", from_yr, "-", to_yr, ")")
+)
+```
+
+# Conclusions.
+
+Add a few paragraphs to describe what you learned and what new questions have been raised by your results. What do you plan to do next?
+
+## 1. Survey of the Great Smoky Mountains.
+
+Some of the key findings from the study in GRSM are:
+
+1.  Seedlings are being produced at all sites with mature butternut (@fig-seedlingmap, @fig-hist2pop). This is in stark contrast to the lack of regeneration observed in 2010. This could be partly explained by differences in sampling protocol and/or search effort, though this change is supported by other recent studies of butternut regeneration in other regions. Sites with high regeneration can be targeted for management actions (caging seedling, selective thinning).
+
+2.  The size class distribution from GRSM is unusual in being generally bimodal (sharp peak of seedlings and a second hump at large diameters, @fig-hist1).
+
+3.  The best predictor of mortality was tree vigor (related to percent dieback of the crown). Other measures (such as percent girdle) were not predictive of mortality and proved difficult to measure consistently (@fig-glmresp).
+
+4.  DBH was not predictive of mortality, but might be with more data (a very narrow DBH sampling distribution in 2010 limits this analysis) (@fig-glmresp, ).
+
+5.  Environmental variables were not predictive of mortality at the scale used. Could be reinvestigated with greater sampling or finer resolution variables (@fig-glmresp).
+
+6.  Densiometer readings at regeneration suggest that seedlings will crop up in most light conditions but MAY be more likely to mature in higher light environments. More data (and different data) will be required to understand the relationship between light, diamter growth, and disease incidence (@fig-hist-densio).
+
+The stark shift in the size class distribution from 2010 to 2026 can be explained by a combination of general aging of mature trees (peak shifting to the right and flattening as older trees die) and a dramatic increase in seedling regeneration. The cause of the second phenomenon (increase in seedling occurrence) is unknown. An important finding is the deep trough in small to intermediate size classes, demonstrating that high seedling and sapling mortality is creating a strong bottleneck preventing new trees from obtaining higher size classes.
+
+## 2. Integrating FIA data.
+
+The inclusion of the FIA data into this study adds a considerable amount of context and scale to the localized findings from GRSM. Key findings from this portion include:
+
+1.  The size class distribution observed in the GRSM study does not appear to be reflective of a broader trend across the range of butternut (@fig-modelFIA).
+
+2.  Small to intermediate size classes of butternut have declined from 2000 to 2025, with most size classes declining sharply since 2016. Interestingly, similar numbers of seedlings are still being produced (). In contrast, black walnut size class distributions remained relatively stabled over the same period.
+
+3.  Relative to black walnut, seedling mortality has only modestly declined while small stems (2.5-7.5cm)
+
+4.  
+
+## 3. Overall Conclusions.
+
+Both the FIA data and the GRSM data suggest that butternut is declining, and the rate of decline appears to be increasing. However, despite this decline, seedlings are still being produced at levels close to black walnut (within sites that it occurs). The FIA data analysis shows that, when compared to black walnut mortality, increases in mortality appear to be most extreme in small size classes (0 cm up to 17.5 cm) and least extreme in medium size classes (\~ 20 cm to 40 cm). Mortality again increases at higher size classes (\> 40 cm), reflecting the shorter lifespan of butternut relative to black walnut (perhaps due to canker presence). These patterns match the size class distribution shifts seen in the Smoky Mountains. While seedlings are still being produced in some sites, a lack of
+
+## 4. Future Directions.
+
+-a few sites are highlighted with higher levels of regeneration -a few sites are noted with management potential??? -The generalized linear models used on the GRSM data was not particularly
+
+# Acknowledgements
+
+This work was conducted in collaboration with Sean Hoban and Amanda Parks, with support from the Morton Arboretum. The 2010 field data were collected by Amanda Parks with assistance from National Park Service staff, volunteers, and interns; special thanks to Amanda for sharing her data and expertise and for her enthusiastic collaboration. Sean Hoban merits particular recognition for conceptualizing this project and bringing it to fruition. Thanks to Dave Krebs for accompanying me in the field and making two very rainy field days more bearable, and the Great Smoky Mountains National Park Resource Management and Science Division for providing permits. Claude assisted with portions of the R code.
+
+This work was carried out on the ancestral homelands of the Cherokee Nation, and we honor their ongoing relationship with these lands past, present, and future.
+
+# Appendix
 
 ```{r}
 #| output: false
@@ -1599,3 +2387,5 @@ ggplot() +
   theme(plot.title = element_text(face = "bold", hjust = 0.5))
 
 ```
+
+# References
