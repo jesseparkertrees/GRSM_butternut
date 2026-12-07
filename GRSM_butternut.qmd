@@ -1,6 +1,6 @@
 ---
-title: "GRSM_Butternut_JesseParker"
-subtitle: "Fundamentals of Biological Data Analysis AUT 2026 Final Project" 
+title: "Analysis of Demographic Change in Butternut Populations"
+subtitle: "Resurvey of butternut populations in the Great Smoky Mountains National Park and integration of FIA data" 
 author: "Jesse Parker"
 format: 
   html:
@@ -12,7 +12,8 @@ format:
     code-summary: "Show code"
     fig-width: 8
     fig-height: 5
-    fig-dpi: 300
+    fig-dpi: 140
+    css: styles.css 
 self-contained: true
 editor: visual
 editor_options: 
@@ -58,6 +59,8 @@ library(patchwork)
 library(glmmTMB)
 library(splines)
 library(knitr)
+library(scales)
+
 ```
 
 ## 1. Survey of the Great Smoky Mountains. {#sec-II.1}
@@ -328,9 +331,9 @@ ggplot() +
 
 ## 2. Integrating FIA data. {#sec-II.2}
 
-A second part of this project involves utilizing data (accessed in November 2026) from the United States Forest Service Forest Inventory and Analysis (FIA) project[@bechtold2005; @gray2012; @stanke2020]. This data consists of standardized surveys periodically conducted on randomized plots across forested lands of the United States. Specifically, we will use data from the years \~2000 to 2025 for all plots in the eastern United States documented to contain either *J. cinerea* or *J. nigra* (a close relative of *J. cinerea*). Some of the methods used with this data will be explained in @sec-III.2 and analyses will be performed in @sec-IV.2.
+A second part of this project involves utilizing data (accessed in November 2026) from the United States Forest Service Forest Inventory and Analysis (FIA) project [@bechtold2005; @gray2012; @stanke2020]. This data consists of standardized surveys periodically conducted on randomized plots across forested lands of the United States. Specifically, we will use data from the years \~2000 to 2025 for all plots in the eastern United States documented to contain either *J. cinerea* or *J. nigra* (a close relative of *J. cinerea*). Some of the methods used with this data will be explained in @sec-III.2 and analyses will be performed in @sec-IV.2.
 
-This data consists of \_\_ plots visited on a rotating schedule.
+This data consists of 782 butternut containing plots and 7643 walnut containing plots visited on a rotating schedule.
 
 ### A. Obtain FIA data. {#sec-II.2.A}
 
@@ -607,7 +610,7 @@ ggplot(dat_long, aes(x = DBH_cm_mod, fill = year)) +
     legend.position = "bottom")
 ```
 
-##### You can see here that there is a sharp decline in regeneration, from zero to 15cm DBH with an obvious bottleneck in the 10-20cm size class. While regeneration is occurring (evidenced by the large number of seedlings in 2026), few of these seedlings are surviving.
+You can see here that there is a sharp decline in regeneration, from zero to 15cm DBH with an obvious bottleneck in the 10-20cm size class. While regeneration is occurring (evidenced by the large number of seedlings in 2026), it appears that either few of these seedlings are surviving or a recent resurgence in seedling production has yet to manifest itself as a recovery in recruitment.
 
 #### iv. How do the populations ("clusters") differ in mortality rate, health, environmental variables, regeneration, etc.? {#sec-IV.1.A.iv}
 
@@ -756,6 +759,75 @@ pop_wide3 %>%
   kable_styling(latex_options = "scale_down")
 ```
 
+Two of the populations with the lowest mortality (# 3 and 6) both occur in the Oconaluftee River drainage, one near the Bradley Fork area and one near the confluence with Raven Fork. A third population with remarkably lower mortality (0.14, pop. \# 5) occurs in the Deep Creek drainage. Inspection of Table 1 above revealse that these sites did not differ significantly from other sites in terms of health metrics (% girdle or vigor class) or in 2010 size class (i.e., lower mortality likely not tied to being younger populations). However, these sites did have markedly lower numbers for TCC (tree canopy cover), suggesting that canopy gaps and more open, hgih light settings are likely to result in greater survival and regeneration of butternut.
+
+##### Testing significance of population differences for sites with low mortality (excluded)
+
+```{r}
+#| output: false
+#| eval: false
+#| echo: false
+# with so few sites and df, this model is not useful....but leaving it in here for when data for more sites are available...
+popmod <- glm(cbind(n_dead_2026PAIRED, n_trees_2010PAIRED - n_dead_2026PAIRED) ~ scale(TCC_mean) + scale(DBH_cm_mod_mean_2010ALL) + scale(TWI10M.y_mean) + scale(vigor_class_mean_2010) + scale(perc_gird_mean_2010) + scale(canopy_pos_edit_mean_2010),family = binomial, data = pop_wide3)
+
+summary(popmod)
+
+sum(residuals(popmod, type = "pearson")^2) / df.residual(popmod)
+
+preds <- c("TCC_mean", "DBH_cm_mod_mean_2010ALL", "TWI10M.y_mean",
+           "vigor_class_mean_2010", "perc_gird_mean_2010", "canopy_pos_edit_mean_2010")
+
+p_tbl <- drop1(popmod, test = "Chisq")
+p_labels <- data.frame(
+  predictor = factor(preds, levels = preds),
+  p_val = unname(sapply(preds, function(v)
+    p_tbl[grep(v, rownames(p_tbl), fixed = TRUE)[1], "Pr(>Chi)"]))
+) %>%
+  mutate(label = ifelse(p_val < 0.001, "p < 0.001", sprintf("p = %.3f", p_val)))
+
+base <- as.data.frame(lapply(pop_wide3[preds], mean, na.rm = TRUE))
+
+grid <- bind_rows(lapply(preds, function(v) {
+  x <- seq(min(pop_wide3[[v]], na.rm = TRUE), max(pop_wide3[[v]], na.rm = TRUE), length.out = 100)
+  d <- base[rep(1, 100), ]
+  d[[v]]      <- x
+  d$predictor <- v
+  d$x         <- x
+  d
+})) %>%
+  mutate(predictor = factor(predictor, levels = preds))
+
+pr <- predict(popmod, newdata = grid, type = "link", se.fit = TRUE)
+grid <- grid %>%
+  mutate(p  = plogis(pr$fit),
+         lo = plogis(pr$fit - 1.96 * pr$se.fit),
+         hi = plogis(pr$fit + 1.96 * pr$se.fit))
+
+raw <- bind_rows(lapply(preds, function(v)
+  data.frame(predictor = factor(v, levels = preds),
+             x    = pop_wide3[[v]],
+             prop = pop_wide3$n_dead_2026PAIRED / pop_wide3$n_trees_2010PAIRED,
+             n    = pop_wide3$n_trees_2010PAIRED))) %>%
+  filter(is.finite(x), is.finite(prop))
+
+ggplot() +
+  geom_point(data = raw, aes(x, prop, size = n), alpha = 0.35, color = "grey30") +
+  geom_ribbon(data = grid, aes(x, ymin = lo, ymax = hi), fill = "#2b8cbe", alpha = 0.25) +
+  geom_line(data = grid, aes(x, p), color = "#08589e", linewidth = 1.1) +
+  geom_text(data = p_labels, aes(x = -Inf, y = 1.02, label = label),
+            hjust = -0.1, vjust = 1, size = 3.8, fontface = "italic") +
+  facet_wrap(~ predictor, scales = "free_x", ncol = 3) +
+  scale_size_area(max_size = 5, name = "Trees in\npopulation") +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 1),
+                     limits = c(0, 1.05), breaks = seq(0, 1, 0.25)) +
+  labs(x = "Predictor value (unscaled)", y = "Predicted mortality proportion") +
+  theme_minimal(base_size = 13) +
+  theme(strip.text = element_text(face = "bold", size = 10),
+        panel.grid.minor = element_blank())
+
+## Because of the small number of sites and wide variation in the size of populations, this model is not particularly informative or statistically sound, though it does highlight some possible areas to explore when data for more sites are available. A better model would use the individuals (not population means) to capture within site variation (see @sec-IV.1.B.ii).
+```
+
 ##### Plot seedling regeneration map
 
 ```{r}
@@ -791,6 +863,47 @@ ggplot() +
     plot.title = element_text(face = "bold", hjust = 0.5, ),
     legend.position = "right")
 ```
+
+##### Plot relationship between seedlings found per site and tree canopy cover and number of trees.
+
+```{r}
+#| label: fig-seedlingmap2
+#| fig-cap: "Seedlings per population by mean tree canopy cover (TCC) and number of trees in 2010"
+
+colnames(pop_wide3)
+p1<-ggplot(pop_wide3, aes(x = n_trees_2010PAIRED, y = n_seedling_2026)) +
+  geom_point() +
+  labs(x = "Number of trees in population (2010)",
+       y = "Number of seedlings (2026)") +
+  geom_smooth(method = "lm") +  
+  theme_minimal(base_size = 12)
+
+p2<-ggplot(pop_wide3, aes(x = TCC_mean, y = n_seedling_2026)) +
+  geom_point() +
+  labs(x = "Mean tree canopy cover (%)",
+       y = "Number of seedlings (2026)") +
+  geom_smooth(method = "lm") +  
+  theme_minimal(base_size = 12)
+
+p1 + p2
+```
+
+With only eight sites (excluding the two with only one individual), modelling these effects will not be particularly useful. Instead, here are simple plots of the relationships between the seedling counts per population and two variables that likely affect this: mean tree canopy cover (roughly measuring light availability to seedlings) and the number of mature trees found in 2010 (essentially measuring the amount of trees present on the site that may contribute to reproduction). These plots suggest that these may be important factors (more seedlings in sites with lower canopy cover, more seedlings in sites with more reproductive individuals).
+
+##### Plot mortality by population by forest edge:
+
+```{r}
+#| label: fig-mortpop 
+#| #| fig-cap: "Is population mortality correlated with forest openings and gaps (distance from forest edge)?"  
+
+ggplot(data=pop_wide3, aes(x=ForestEdge_30m_mean, y=mortality_2010to2026)) +
+  geom_point() +    
+  geom_smooth(method = "lm") +    
+  labs(x="Distance from Forest Edge", y= "Population Level Mortality (2010 to 2026)")  +
+  theme_minimal(base_size = 12)
+```
+
+Distance from forest edge (30m resolution), averaged for each population, appears to be correlated with percent mortality. With increasing distance from forest edge (as in deeper into continuous closed canopy forest) mortality increases.
 
 ##### Plot population level size class distributions and variable means:
 
@@ -865,6 +978,47 @@ t.test(dat_join3_both_fil$DBH_cm_mod2026, dat_join3_both_fil$DBH_cm_mod2010, pai
 
 Yes, the trees overall got larger.
 
+##### Is there a relationship between size class and diameter growth over the 16 year period?
+
+```{r}
+df_growth <- dat_join3_both_fil %>%
+  mutate(dbh_growth = DBH_cm_mod2026 - DBH_cm_mod2010) %>%
+  filter(is.finite(DBH_cm_mod2010), is.finite(dbh_growth),
+         vigor_class2026 != 7,
+         vigor_class2026 != 6)
+
+fit <- lm(dbh_growth ~ DBH_cm_mod2010, data = df_growth)
+s_fit <- summary(fit)
+
+r2_val <- s_fit$r.squared
+p_val  <- coef(s_fit)["DBH_cm_mod2010", "Pr(>|t|)"]
+
+p_text <- if (p_val < 0.0001) "p < 0.0001" else sprintf("p = %.4f", p_val)
+stat_label <- sprintf("R² = %.3f, %s", r2_val, p_text)
+
+ggplot(df_growth, aes(x = DBH_cm_mod2010, y = dbh_growth)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = TRUE, color = "#1b4f72", linewidth = 1) +
+  annotate(
+    "text",
+    x = Inf,
+    y = Inf,
+    label = stat_label,
+    hjust = 1.1,
+    vjust = 1.6,
+    size = 4,
+    fontface = "bold"
+  ) +
+  labs(
+    title = "2010 DBH vs. 2010–2026 Diameter Growth",
+    x = "2010 DBH (cm)",
+    y = "Diameter growth (cm)"
+  ) +
+  theme_minimal()
+```
+
+Larger trees in 2010 did not necessarily put on more diameter growth over the period than smaller trees.
+
 ##### Are there differences in health metrics?
 
 ```{r}
@@ -915,7 +1069,7 @@ ggplot(
       )
     },
     geom = "text",
-    vjust = -0.5
+    vjust = 15
   )+
   theme(axis.text.x = element_text(angle = 45, hjust = 1))+
   labs(
@@ -939,6 +1093,18 @@ ggplot(
 ```
 
 Individuals in dominant canopy positions also generally had less dieback than codominant (1), intermediate, or suppressed canopy positions.
+
+##### Was there a shift in canopy position between the years?
+
+```{r}
+t.test(as.numeric(dat_join3_both_fil$canopy_pos_edit2026), as.numeric(dat_join3_both_fil$canopy_pos_edit2010), paired=TRUE, alternative = "greater") 
+mean(as.numeric(dat_join3_both_fil$canopy_pos_edit2026), na.rm=TRUE)
+mean(as.numeric(dat_join3_both_fil$canopy_pos_edit2010), na.rm=TRUE)
+#ggplot(dat_join3_both_fil, aes(x=canopy_pos_edit2010, y=canopy_pos_edit2026))+
+#  geom_jitter()
+```
+
+No trend in shifting canopy position.
 
 ##### Are the size class distributions different between the two sampling events?
 
@@ -971,8 +1137,6 @@ dat3 <- dat_m %>%
 
 tab3 <- table(dat3$survey, dat3$class3)
 tab3
-
-fisher.test(tab3)
 ```
 
 #### ii. Generalized linear modeling with mortality as a response. {#sec-IV.1.B.ii}
@@ -994,6 +1158,13 @@ mod3<-glm(data=dat_join3_both_fil, dead ~
             scale(perc_gird2010, scale=TRUE) + 
             as.numeric(vigor_class2010) + 
             scale(DBH_cm_mod2010, scale=TRUE) + 
+            scale(ForestEdge_30m, scale=TRUE), family = "binomial")
+
+mod3b<-glm(data=dat_join3_both_fil, dead ~ 
+            canopy_pos_edit2010 + 
+            scale(perc_gird2010, scale=TRUE) + 
+            as.numeric(vigor_class2010) + 
+            ns(scale(DBH_cm_mod2010, scale=TRUE), df=3) + 
             scale(ForestEdge_30m, scale=TRUE), family = "binomial")
 
 mod4<-glm(data=dat_join3_both_fil, dead ~ 
@@ -1024,12 +1195,22 @@ mod7<-glm(data=dat_join3_both_fil, dead ~
             scale(TWI10M.y, scale=TRUE) + 
             scale(TCC, scale=TRUE), family = "binomial")
 
-mods <- list(mod1 = mod1, mod2 = mod2, mod3 = mod3, mod4=mod4, mod5=mod5, mod6=mod6, mod7=mod7)
-AIC(mod1, mod2, mod3, mod4, mod5, mod6,mod7) |>
+mod8<-glm(data=dat_join3_both_fil, dead ~ 
+            canopy_pos_edit2010 + 
+            scale(perc_gird2010, scale=TRUE) + 
+            as.numeric(vigor_class2010) + 
+            ns(scale(DBH_cm_mod2010, scale=TRUE),df=3) + 
+            scale(ForestEdge_30m, scale=TRUE) + 
+            scale(TWI10M.y, scale=TRUE) + 
+            scale(TCC, scale=TRUE), family = "binomial")
+
+mods <- list(mod1 = mod1, mod2 = mod2, mod3 = mod3, mod3b=mod3b, mod4=mod4, mod5=mod5, mod6=mod6, mod7=mod7, mod8=mod8)
+AIC(mod1, mod2, mod3,mod3b, mod4, mod5, mod6,mod7,mod8) |>
   tibble::rownames_to_column("model") |>
   mutate(delta = AIC - min(AIC),
          r2_tjur = sapply(mods, r2_tjur))
-summary(mod3)
+summary(mod3b)
+drop1(mod3b, test = "Chisq")
 ```
 
 Vigor class and canopy position are the best predictors of mortality (dominant trees). Environmental variables are not good predictors of mortality at this scale (R2 of model with only environmental variables = 0.023, with no signficance).
@@ -1040,216 +1221,105 @@ Vigor class and canopy position are the best predictors of mortality (dominant t
 #| label: fig-glmresp
 #| fig-cap: "Marginal Effects of All Predictors on Tree Mortality"
 
-library(ggeffects)
-library(scales)
-
-# Ensure vigor_class2010 is numeric consistently across modeling and plotting data
 dat_plot <- dat_join3_both_fil %>%
   mutate(vigor_class2010 = as.numeric(vigor_class2010))
 
-mod6 <- glm(
-  data = dat_plot,
-  dead ~ canopy_pos_edit2010 +
-    scale(perc_gird2010, scale = TRUE) +
-    vigor_class2010 +
-    scale(DBH_cm_mod2010, scale = TRUE) +
-    scale(ForestEdge_30m, scale = TRUE) +
-    scale(TWI10M.y, scale = TRUE) +
-    scale(TCC, scale = TRUE),
-  family = binomial(link = "logit")
-)
+all_preds <- c("canopy_pos_edit2010", "perc_gird2010", "vigor_class2010",
+               "DBH_cm_mod2010", "ForestEdge_30m", "TWI10M.y", "TCC")
 
-# All predictors in mod6
-all_preds <- c(
-  "canopy_pos_edit2010",
-  "perc_gird2010",
-  "vigor_class2010",
-  "DBH_cm_mod2010",
-  "ForestEdge_30m",
-  "TWI10M.y",
-  "TCC"
-)
+dat_plot <- dat_join3_both_fil %>%
+  mutate(canopy_pos_edit2010 = factor(canopy_pos_edit2010),
+         vigor_class2010     = as.numeric(vigor_class2010),
+         perc_gird_z = as.numeric(scale(perc_gird2010)),
+         DBH_z       = as.numeric(scale(DBH_cm_mod2010)),
+         edge_z      = as.numeric(scale(ForestEdge_30m)),
+         twi_z       = as.numeric(scale(TWI10M.y)),
+         tcc_z       = as.numeric(scale(TCC)))
 
-# 1. Extract p-values per predictor (uses Type II / sequential LRT p-value so factor terms get 1 p-value)
-aov_tbl <- drop1(mod6, test = "Chisq")
-coef_tbl <- as.data.frame(summary(mod6)$coefficients)
+mod8 <- glm(dead ~ canopy_pos_edit2010 + perc_gird_z + vigor_class2010 +
+              ns(DBH_z, df = 3) + edge_z + twi_z + tcc_z,
+            family = binomial, data = dat_plot)
 
-p_labels <- lapply(all_preds, function(var) {
-  # Match term in drop1 table (e.g., "scale(TCC, scale = TRUE)" or exact name)
-  matched_row <- grep(paste0("(^|\\()\\s*", var, "(\\s*,|\\s*\\)|$)"), rownames(aov_tbl), value = TRUE)
-  p_val <- if (length(matched_row) > 0 && "Pr(>Chi)" %in% colnames(aov_tbl)) {
-    aov_tbl[matched_row[1], "Pr(>Chi)"]
-  } else {
-    coef_row <- grep(paste0("^", var), rownames(coef_tbl), value = TRUE)
-    if (length(coef_row) > 0) coef_tbl[coef_row[1], "Pr(>|z|)"] else NA_real_
-  }
+aov_tbl <- drop1(mod8, test = "Chisq")
+term_key <- c(canopy_pos_edit2010 = "canopy_pos_edit2010", perc_gird2010 = "perc_gird_z",
+              vigor_class2010 = "vigor_class2010", DBH_cm_mod2010 = "DBH_z",
+              ForestEdge_30m = "edge_z", TWI10M.y = "twi_z", TCC = "tcc_z")
 
-  data.frame(
-    predictor = factor(var, levels = all_preds),
-    p_val = p_val,
-    label = ifelse(
-      is.na(p_val),
-      "p = NA",
-      ifelse(p_val < 0.001, "p < 0.001", sprintf("p = %.3f", p_val))
-    ),
-    stringsAsFactors = FALSE
-  )
-}) %>%
-  bind_rows()
+p_labels <- data.frame(
+  predictor = factor(all_preds, levels = all_preds),
+  p_val = unname(sapply(term_key[all_preds], function(k)
+    aov_tbl[grep(k, rownames(aov_tbl), fixed = TRUE)[1], "Pr(>Chi)"]))
+) %>%
+  mutate(label = ifelse(is.na(p_val), "p = NA",
+                 ifelse(p_val < 0.001, "p < 0.001", sprintf("p = %.3f", p_val))))
 
-# 2. Marginal predicted probabilities for every predictor in mod6
-effect_list <- lapply(all_preds, function(var) {
-  pred_df <- ggpredict(mod6, terms = paste0(var, " [all]")) %>%
-    as.data.frame() %>%
-    mutate(
-      predictor = factor(var, levels = all_preds),
-      is_factor_x = !is.numeric(x)
-    )
+spec <- data.frame(
+  var    = c("perc_gird2010", "DBH_cm_mod2010", "ForestEdge_30m", "TWI10M.y", "TCC", "vigor_class2010"),
+  col    = c("perc_gird_z", "DBH_z", "edge_z", "twi_z", "tcc_z", "vigor_class2010"),
+  scaled = c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE))
 
-  if (!is.numeric(pred_df$x)) {
-    lvls <- levels(factor(dat_plot[[var]]))
-    if (length(lvls) == 0) lvls <- unique(as.character(pred_df$x))
-    pred_df %>%
-      mutate(
-        x_label = as.character(x),
-        x_num = match(as.character(x), lvls),
-        x = as.character(x)
-      )
-  } else {
-    pred_df %>%
-      mutate(
-        x_label = as.character(x),
-        x_num = as.numeric(x),
-        x = as.character(x)
-      )
-  }
-})
+base <- data.frame(
+  canopy_pos_edit2010 = factor(names(which.max(table(dat_plot$canopy_pos_edit2010))),
+                               levels = levels(dat_plot$canopy_pos_edit2010)),
+  perc_gird_z = 0, DBH_z = 0, edge_z = 0, twi_z = 0, tcc_z = 0,
+  vigor_class2010 = mean(dat_plot$vigor_class2010, na.rm = TRUE))
 
-all_effects <- bind_rows(effect_list)
+cont_grid <- bind_rows(lapply(seq_len(nrow(spec)), function(i) {
+  raw <- dat_plot[[spec$var[i]]]
+  x   <- seq(min(raw, na.rm = TRUE), max(raw, na.rm = TRUE), length.out = 100)
+  d   <- base[rep(1, 100), ]
+  d[[spec$col[i]]] <- if (spec$scaled[i]) (x - mean(raw, na.rm = TRUE)) / sd(raw, na.rm = TRUE) else x
+  d$predictor <- spec$var[i]
+  d$x_num     <- x
+  d
+}))
 
-# 3. Prepare raw observations in long format aligned to the same x scale
-raw_long <- lapply(all_preds, function(var) {
-  col_vals <- dat_plot[[var]]
-  if (is.factor(col_vals) || is.character(col_vals)) {
-    lvls <- if (is.factor(col_vals)) levels(col_vals) else unique(as.character(col_vals))
-    data.frame(
-      predictor = factor(var, levels = all_preds),
-      dead = dat_plot$dead,
-      x_num = match(as.character(col_vals), lvls),
-      x_label = as.character(col_vals),
-      stringsAsFactors = FALSE
-    )
-  } else {
-    data.frame(
-      predictor = factor(var, levels = all_preds),
-      dead = dat_plot$dead,
-      x_num = as.numeric(col_vals),
-      x_label = as.character(col_vals),
-      stringsAsFactors = FALSE
-    )
-  }
-}) %>%
-  bind_rows() %>%
+lv <- levels(dat_plot$canopy_pos_edit2010)
+cat_grid <- base[rep(1, length(lv)), ]
+cat_grid$canopy_pos_edit2010 <- factor(lv, levels = lv)
+cat_grid$predictor <- "canopy_pos_edit2010"
+cat_grid$x_num     <- seq_along(lv)
+
+grid <- bind_rows(cont_grid, cat_grid) %>%
+  mutate(predictor = factor(predictor, levels = all_preds))
+
+pr <- predict(mod8, newdata = grid, type = "link", se.fit = TRUE)
+grid <- grid %>%
+  mutate(predicted = plogis(pr$fit),
+         conf.low  = plogis(pr$fit - 1.96 * pr$se.fit),
+         conf.high = plogis(pr$fit + 1.96 * pr$se.fit))
+
+cont_effects <- grid %>% filter(predictor != "canopy_pos_edit2010")
+cat_effects  <- grid %>% filter(predictor == "canopy_pos_edit2010")
+
+raw_long <- bind_rows(lapply(all_preds, function(v) {
+  x <- dat_plot[[v]]
+  data.frame(predictor = factor(v, levels = all_preds), dead = dat_plot$dead,
+             x_num = if (is.factor(x)) as.integer(x) else x)
+})) %>%
   filter(is.finite(x_num), !is.na(dead))
 
-# Split continuous vs. categorical predictors for clean rendering
-cont_effects <- all_effects %>% filter(!is_factor_x)
-cat_effects  <- all_effects %>% filter(is_factor_x)
-cont_raw     <- raw_long %>% filter(predictor %in% unique(cont_effects$predictor))
-cat_raw      <- raw_long %>% filter(predictor %in% unique(cat_effects$predictor))
-
 ggplot() +
-  geom_jitter(
-    data = raw_long,
-    aes(x = x_num, y = dead),
-    height = 0.04,
-    width = 0,
-    alpha = 0.35,
-    color = "grey30",
-    size = 1.5
-  ) +
-  # Continuous response curve + ribbon
-  geom_ribbon(
-    data = cont_effects,
-    aes(x = x_num, ymin = conf.low, ymax = conf.high),
-    fill = "#2b8cbe",
-    alpha = 0.25
-  ) +
-  geom_line(
-    data = cont_effects,
-    aes(x = x_num, y = predicted),
-    color = "#08589e",
-    linewidth = 1.1
-  ) +
-  # Categorical/factor predictor point + error bar (if canopy_pos_edit2010 is a factor)
-  {if (nrow(cat_effects) > 0) geom_errorbar(
-    data = cat_effects,
-    aes(x = x_num, ymin = conf.low, ymax = conf.high),
-    width = 0.15,
-    color = "#08589e",
-    linewidth = 0.8
-  )} +
-  {if (nrow(cat_effects) > 0) geom_point(
-    data = cat_effects,
-    aes(x = x_num, y = predicted),
-    color = "#08589e",
-    size = 2.6
-  )} +
-  geom_text(
-    data = p_labels,
-    aes(x = -Inf, y = 0.96, label = label),
-    hjust = -0.12,
-    vjust = 1,
-    size = 3.8,
-    fontface = "italic"
-  ) +
+  geom_jitter(data = raw_long, aes(x = x_num, y = dead),
+              height = 0.04, width = 0, alpha = 0.35, color = "grey30", size = 1.5) +
+  geom_ribbon(data = cont_effects, aes(x = x_num, ymin = conf.low, ymax = conf.high),
+              fill = "#2b8cbe", alpha = 0.25) +
+  geom_line(data = cont_effects, aes(x = x_num, y = predicted),
+            color = "#08589e", linewidth = 1.1) +
+  geom_errorbar(data = cat_effects, aes(x = x_num, ymin = conf.low, ymax = conf.high),
+                width = 0.15, color = "#08589e", linewidth = 0.8) +
+  geom_point(data = cat_effects, aes(x = x_num, y = predicted),
+             color = "#08589e", size = 2.6) +
+  geom_text(data = p_labels, aes(x = -Inf, y = 0.96, label = label),
+            hjust = -0.12, vjust = 1, size = 3.8, fontface = "italic") +
   facet_wrap(~ predictor, scales = "free_x", ncol = 3) +
-  scale_y_continuous(
-  labels = function(x) paste0(round(x * 100), "%"),
-  limits = c(-0.08, 1.08),
-  breaks = c(0, 0.25, 0.5, 0.75, 1)
-  )+
-  
-  labs(
-    x = "Predictor Value (Unscaled)",
-    y = "Predicted Probability of Mortality",
-    title = ""
-  ) +
+  scale_y_continuous(labels = function(x) paste0(round(x * 100), "%"),
+                     limits = c(-0.08, 1.08), breaks = c(0, 0.25, 0.5, 0.75, 1)) +
+  labs(x = "Predictor value (unscaled)", y = "Predicted probability of mortality") +
   theme_minimal(base_size = 13) +
-  theme(
-    strip.text = element_text(face = "bold", size = 11),
-    panel.grid.minor = element_blank()
-  )
+  theme(strip.text = element_text(face = "bold", size = 11),
+        panel.grid.minor = element_blank())
 ```
-
-```{r}
-ggplot(dat_join3_both_fil, aes(DBH_cm_mod2010, dead)) +
-  geom_jitter(height = 0.03, alpha = 0.4) +
-  geom_smooth(method = "gam", formula = y ~ s(x, k = 5),
-              method.args = list(family = binomial))
-```
-
-##### Model mortality by population:
-
-```{r}
-#| label: fig-mortpop
-#| fig-cap: "Is population mortality correlated with forest openings and gaps (distance from forest edge)?"
-
-glm_mod<-glm(mortality_2010to2026 ~ ForestEdge_30m_mean+DBH_cm_mod_mean_2010ALL, weights = n_trees_2010PAIRED, family = binomial, data = pop_wide3)
-summary(glm_mod)
-
-glm_mod2<-glm(mortality_2010to2026 ~ ForestEdge_30m_mean, weights = n_trees_2010PAIRED, family = binomial, data = pop_wide3)
-summary(glm_mod2)
-
-ggplot(data=pop_wide3, aes(x=ForestEdge_30m_mean, y=mortality_2010to2026)) + 
-  geom_point() + 
-  geom_smooth(method = "lm") + 
-  labs(x="Distance from Forest Edge", y= "Population Level Mortality (2010 to 2026)")
-#mod<-lm(data=pop_wide3, mortality_2010to2026~ForestEdge_30m_mean)
-#summary(mod)
-```
-
-Distance from forest edge (30m resolution), averaged for each population, is somewhat correlated with percent mortality. With increasing distance from forest edge (as in deeper into continuous closed canopy forest) mortality increases.
 
 #### iv. Densiometer readings. {#sec-IV.1.B.iv}
 
@@ -1257,18 +1327,28 @@ Lastly, I will look at the densiometer data to quantify the types of light envir
 
 ```{r}
 #| label: fig-hist-densio
-#| fig-cap: "Is population mortality correlated with forest openings and gaps (distance from forest edge)?"
+#| fig-cap: "Do more seedlings occur in high light environments?"
 
 dat_join3$decio_perc_canopy_cover<-sapply(strsplit(dat_join3$densiometer_reading2026, ","), function(v) if (length(v) == 4) 100 - mean(as.numeric(v)) * (100/96) else NA_real_) 
 
 ggplot(dat_join3 |> filter(seedling==1), aes(decio_perc_canopy_cover))+
   geom_histogram() + 
-  labs (x = "Percent canopy cover", y = "Seedling Count")
-
-#dat_join3$regen.Plant.Height..ft.
-#ggplot(dat_join3 |> filter(seedling==1), aes(decio_perc_canopy_cover, regen.Plant.Height..ft.)) + geom_point()
-
+  labs (x = "Percent canopy cover", y = "Seedling Count") +
+  theme_minimal(base_size = 12)
 ```
+
+More seedlings were not found in areas with lower canopy cover. In fact, the most seedlings were found in fully closed canopy settings (likely a function of this being the most dominant condition in the Smokies). This shows that seedlings are capable of at least germinating in closed canopy environments, though perhaps they are not able to maintain growth in these environments. 
+
+```{r}
+#| label: fig-hist-densio2
+#| fig-cap: "Do seedlings grow more in high light environments?"
+
+ggplot(dat_join3 |> filter(seedling==1), aes(decio_perc_canopy_cover, regen.Plant.Height..ft.)) + 
+  geom_point() + 
+  labs(x="Percent Canopy Cover (densiometer reading)", y= "Height of Seedling (ft)") +  theme_minimal(base_size = 12)
+```
+
+This plot is not informative for one major reason: the protocol called for measuring the canopy cover at each seedling. As seedlings got larger, they began to contribute to their own increase in measured canopy cover (because they were above the densiometer, for example: the outlier points with heights of 10ft). I include this to highlight that it will be necessary to establish a better method for quantifying light availability for larger seedlings. One option would be take several densiometer readings perhaps 10ft in each cardinal direction away from the seedling.
 
 ```{r}
 #| output: false
@@ -1298,6 +1378,40 @@ ggplot(dat_join3_both_fil, aes(x = DBH_cm_mod2010, fill = as.factor(dead), color
 #### i. Extract and format the relevant data. {#sec-IV.2.A.i}
 
 ```{r}
+
+sites <- db$PLOT %>%
+  mutate(YEAR    = coalesce(MEASYEAR, INVYR),
+         SITE_ID = paste(STATECD, UNITCD, COUNTYCD, PLOT, sep = "_")) %>%
+  filter(YEAR >= 2000, YEAR <= 2025) %>%
+  inner_join(db$TREE %>% filter(SPCD %in% c(601, 602), STATUSCD == 1) %>% distinct(PLT_CN, SPCD),
+             by = c("CN" = "PLT_CN"))
+
+site_sp <- sites %>%
+  group_by(SITE_ID) %>%
+  summarise(LAT = first(LAT), LON = first(LON),
+            butternut = any(SPCD == 601), walnut = any(SPCD == 602), .groups = "drop") %>%
+  mutate(group = case_when(butternut & walnut ~ "Both",
+                           butternut          ~ "Butternut",
+                           TRUE               ~ "Black walnut"),
+         group = factor(group, levels = c("Black walnut", "Butternut", "Both"))) %>%
+  arrange(group)                                   # draw "Both" and butternut on top
+
+n_grp <- table(site_sp$group)
+
+ggplot() +
+  geom_polygon(data = map_data("state"), aes(long, lat, group = group),
+               fill = "grey95", color = "grey70", linewidth = 0.2) +
+  geom_point(data = site_sp, aes(LON, LAT, color = group), size = 1.6, alpha = 0.75) +
+  scale_color_manual(
+    values = c("Black walnut" = "#2171b5", "Butternut" = "#e6550d", "Both" = "#6a3d9a"),
+    labels = paste0(names(n_grp), " (n = ", n_grp, ")"), name = NULL) +
+  coord_quickmap(xlim = range(site_sp$LON) + c(-1, 1),
+                 ylim = range(site_sp$LAT) + c(-1, 1)) +
+  labs(x = NULL, y = NULL, title = "FIA sites with live butternut and/or black walnut, 2000-2025") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid = element_blank(), axis.text = element_blank(),
+        legend.position = "bottom")
+
 INTERVAL_YRS <- 5L
 ANCHOR_YEAR  <- 2001L
 MAX_YEAR     <- 2025L
@@ -1394,6 +1508,10 @@ walnut_df <- extract_juglans_interval(db, 602, "Black Walnut (602)", interval_sp
 
 species_levels <- c("Butternut (601)", "Black Walnut (602)")
 
+length(unique(bnut_df$SITE_ID[!is.na(bnut_df$SITE_ID)]))
+length(unique(walnut_df$SITE_ID[!is.na(walnut_df$SITE_ID)]))
+
+
 # combine the two species into one long format dataframe
 juglans_single_plot_df <- bind_rows(bnut_df, walnut_df) %>%
   filter(
@@ -1422,7 +1540,7 @@ if (length(active_periods) > 0) {
 #| column: page
 #| out-width: "100%"
 #| fig-width: 14
-#| fig-height: 18
+#| fig-height: 10
 #| label: fig-hist-FIAhist1
 #| fig-cap: "Histogram of Diameter Size Class"
 
@@ -1652,21 +1770,23 @@ trees <- db$TREE %>%
     DBH_CM = DIA * 2.54,
     size_class = cut(DBH_CM, breaks = c(0, 7.5, 12.5, 17.5, 22.5, Inf), right = FALSE,
                      labels = SIZE_LEVELS[2:6]),
-    n = 1L
+    n   = 1L,
+    tpa = TPA_UNADJ
   )
 
 seedlings <- db$SEEDLING %>%
   filter(SPCD %in% c(601, 602)) %>%
   transmute(PLT_CN, SPCD, size_class = factor("Seedling", levels = SIZE_LEVELS),
-            n = as.integer(coalesce(TREECOUNT, 0)))
+            n   = as.integer(coalesce(TREECOUNT, 0)),
+            tpa = coalesce(TPA_UNADJ, 0))
 
 counts <- bind_rows(
-  trees %>% select(PLT_CN, SPCD, size_class, n),
+  trees %>% select(PLT_CN, SPCD, size_class, n, tpa),
   seedlings
 ) %>%
   mutate(size_class = factor(as.character(size_class), levels = SIZE_LEVELS)) %>%
   group_by(PLT_CN, SPCD, size_class) %>%
-  summarise(n = sum(n), .groups = "drop") %>%
+  summarise(n = sum(n), tpa = sum(tpa), .groups = "drop") %>%
   filter(n > 0)
 
 # Restrict to plots where either species ever occurred, then add zeros
@@ -1684,6 +1804,7 @@ model_df <- plot_visits %>%
             by = c("PLT_CN", "SPCD", "size_class")) %>%
   mutate(
     n       = replace_na(n, 0L),
+    tpa     = replace_na(tpa, 0),
     species = factor(SPP_LABELS[as.character(SPCD)], levels = c("Black Walnut", "Butternut")),
     year_c  = (YEAR - 2010) / 10,
     period  = cut(YEAR, breaks = bins, labels = bin_labels)
@@ -1719,7 +1840,13 @@ fit_full2<-readRDS("fit_full2")
 fit_reduced2<-readRDS("fit_reduced2")
 
 ##########################################
+# test the dispersion
+library(DHARMa)
+res <- simulateResiduals(fit_full2)
+testDispersion(res)
 ```
+
+Dispersion looks OK on the neg. binomial model
 
 ##### Does including a site by species interaction term improve the model?
 
@@ -1789,6 +1916,49 @@ ggplot(ratio_p, aes(period, estimate, ymin = asymp.LCL, ymax = asymp.UCL, group 
   labs(y = "Butternut / Black Walnut stem density ratio", x = NULL)
 ```
 
+##### Plot size class distribution with slopes
+
+```{r}
+#| column: page
+#| out-width: "100%"
+#| fig-width: 10
+#| fig-height: 10
+#| label: fig-modelFIA-withslope
+#| fig-cap: "Is butternut changing differently from black walnut, by size class? (Plot 2)"
+
+sp_cols <- c("Black Walnut" = "#2171b5", "Butternut" = "#e6550d")
+
+class_ranges <- data.frame(
+  size_class = factor(SIZE_LEVELS, levels = SIZE_LEVELS),
+  xmin = c(0, 2.5, 7.5, 12.5, 17.5, 22.5),
+  xmax = c(2.5, 7.5, 12.5, 17.5, 22.5, MAX_DBH_BIN))
+
+slopes <- as.data.frame(confint(emtrends(fit_full2, ~ species * size_class, var = "year_c"))) %>%
+  mutate(across(c(year_c.trend, asymp.LCL, asymp.UCL), ~ 100 * (exp(.x) - 1))) %>%
+  left_join(class_ranges, by = "size_class")
+
+p_slope <- ggplot(slopes, aes(color = species, fill = species)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_rect(aes(xmin = xmin, xmax = xmax, ymin = asymp.LCL, ymax = asymp.UCL),
+            alpha = 0.15, color = NA) +
+  geom_segment(aes(x = xmin, xend = xmax, y = year_c.trend, yend = year_c.trend),
+               linewidth = 1.6) +
+  scale_color_manual(values = sp_cols, name = "Model slope\n(95% CI)") +
+  scale_fill_manual(values = sp_cols, guide = "none") +
+  scale_x_continuous(limits = c(0, MAX_DBH_BIN), expand = c(0.01, 0.01)) +
+  scale_y_continuous(labels = function(x) paste0(x, "%")) +
+  labs(x = "DBH (cm)", y = "Change per decade\n(GLMM slope)") +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_text(size=8),
+        axis.title.x = element_text(size = 9),
+        axis.title.y = element_text(size = 9), 
+        panel.grid.minor = element_blank())
+
+(p_walnut / p_bnut / p_slope) +
+  plot_layout(heights = c(1, 1, 0.8)) &
+  coord_cartesian(xlim = c(0, 40))
+```
+
 #### iii. How much is occupancy and abundance changing across sites (using a subset of sites that were revisited)? {#sec-IV.2.B.iii}
 
 Occupancy refers to the number of sites containing butternut while abundance refers to the number of butternut stems within sites. While correlated, occupancy change is dependent on the number of stems at each site and site level mortality. While loss of abundance can be regained if regeneration and survival is improved, occupancy is much harder to regain unless there are nearby sites that retain occupancy.
@@ -1800,14 +1970,13 @@ Occupancy refers to the number of sites containing butternut while abundance ref
 include_seedlings <- FALSE    # FALSE = trees >= 2.5 cm only
 same_sites_only   <- FALSE    # TRUE = only sites visited in every period
 last_yr <- 2025
-sp_cols <- c("Black Walnut" = "#2171b5", "Butternut" = "#e6550d")
 
 # count plot visits
 site_period <- model_df %>%
   filter(YEAR <= last_yr, !is.na(period)) %>%
   filter(include_seedlings | size_class != "Seedling") %>%
   group_by(SITE_ID, PLT_CN, period, species) %>%
-  summarise(total = sum(n), .groups = "drop")
+  summarise(total = sum(tpa), .groups = "drop")
 
 if (same_sites_only) {
   keep_sites <- site_period %>%
@@ -1909,7 +2078,7 @@ In progress...
 
 ```{r}
 #| label: fig-modelFIA4
-#| fig-cap: "Annual mortality probability as a function of DBH for butternut and black walnut. Ribbons are 95% confidence intervals (predicted for 2010); the lower panel shows the number of trees followed (light) and the number that died (dark) in 5 cm bins."
+#| fig-cap: "Annual mortality probability as a function of DBH for butternut and black walnut. Ribbons are 95% confidence intervals (predicted for 2010)."
 #| fig-width: 6
 #| fig-height: 7
 
@@ -2280,54 +2449,91 @@ avg_mortality_summary <- site_mortality_df %>%
     pooled_ann_mort_natural = 100 * (1 - exp(-sum(n_died_natural) / sum(exposure_yrs)))
   )
 
+#get colonization summary
+# calculate site colonization
+site_colonization <- model_df %>%
+  group_by(SITE_ID, species, PLT_CN, YEAR) %>%
+  summarise(present = sum(n) > 0, .groups = "drop") %>%     # one row per visit x species
+  group_by(SITE_ID, species) %>%
+  arrange(YEAR, .by_group = TRUE) %>%
+  summarise(
+    n_visits       = n_distinct(YEAR),
+    absent_initial = !first(present),
+    present_later  = any(present[-1]),
+    .groups = "drop"
+  ) %>%
+  mutate(colonized = n_visits > 1 & absent_initial & present_later)
+
+
+# Table 1: mortality
 kable(
   avg_mortality_summary,
   digits = 2,
-  caption = paste0("Average Butternut (601) Mortality Across Sites (intervals ending ", from_yr, "-", to_yr, ")")
+  caption = paste0("Average Butternut (601) Mortality Across Sites (intervals ending ",
+                   from_yr, "-", to_yr, ")")
 )
+
+# Table 2: colonization
+colonization_summary <- site_colonization %>%
+  group_by(species) %>%
+  summarise(
+    n_sites_total        = n(),
+    n_sites_absent_first = sum(absent_initial),
+    n_sites_colonized    = sum(colonized),
+    pct_colonized        = 100 * n_sites_colonized / n_sites_total,
+    .groups = "drop"
+  )
+
+kable(
+  colonization_summary,
+  digits = 1,
+  col.names = c("Species", "Sites (total)", "Sites absent at first visit",
+                "Sites colonized", "% of sites colonized"),
+  caption = "Sites that lacked the species at their first visit but had it at a later visit (2000-2025)"
+)
+
 ```
 
 # Conclusions.
-
-Add a few paragraphs to describe what you learned and what new questions have been raised by your results. What do you plan to do next?
 
 ## 1. Survey of the Great Smoky Mountains.
 
 Some of the key findings from the study in GRSM are:
 
-1.  Seedlings are being produced at all sites with mature butternut (@fig-seedlingmap, @fig-hist2pop). This is in stark contrast to the lack of regeneration observed in 2010. This could be partly explained by differences in sampling protocol and/or search effort, though this change is supported by other recent studies of butternut regeneration in other regions. Sites with high regeneration can be targeted for management actions (caging seedling, selective thinning).
+1.  Seedlings are being produced at all sites with mature butternut (@fig-seedlingmap, @fig-hist2pop). This is in stark contrast to the lack of regeneration observed in 2010. This could be partly explained by differences in sampling protocol and/or search effort, though this change is supported by recent studies of butternut regeneration in other regions. Sites with high regeneration can be targeted for management actions (caging seedlings, selective thinning).
 
 2.  The size class distribution from GRSM is unusual in being generally bimodal (sharp peak of seedlings and a second hump at large diameters, @fig-hist1).
 
 3.  The best predictor of mortality was tree vigor (related to percent dieback of the crown). Other measures (such as percent girdle) were not predictive of mortality and proved difficult to measure consistently (@fig-glmresp).
 
-4.  DBH was not predictive of mortality, but might be with more data (a very narrow DBH sampling distribution in 2010 limits this analysis) (@fig-glmresp, ).
+4.  DBH was not predictive of mortality, but might be with more data (a very narrow DBH sampling distribution in 2010 limits this analysis) (@fig-glmresp). A roughly bimodal distribution in mortality across DBH could be due to higher mortality of larger size classes (aging out) and higher mortality in saplings (higher disease prevalence and/or light competition) OR could be a product of the sampling distribution.
 
-5.  Environmental variables were not predictive of mortality at the scale used. Could be reinvestigated with greater sampling or finer resolution variables (@fig-glmresp).
+5.  Environmental variables were not predictive of mortality at the scale used. Could be re-investigated with greater sampling or finer resolution variables (@fig-glmresp).
 
-6.  Densiometer readings at regeneration suggest that seedlings will crop up in most light conditions but MAY be more likely to mature in higher light environments. More data (and different data) will be required to understand the relationship between light, diamter growth, and disease incidence (@fig-hist-densio).
-
-The stark shift in the size class distribution from 2010 to 2026 can be explained by a combination of general aging of mature trees (peak shifting to the right and flattening as older trees die) and a dramatic increase in seedling regeneration. The cause of the second phenomenon (increase in seedling occurrence) is unknown. An important finding is the deep trough in small to intermediate size classes, demonstrating that high seedling and sapling mortality is creating a strong bottleneck preventing new trees from obtaining higher size classes.
+6.  Densiometer readings at regeneration suggest that seedlings will crop up in most light conditions but MAY be more likely to mature in higher light environments. More data (and different data) will be required to understand the relationship between light, diameter growth, and disease incidence (@fig-hist-densio, @fig-hist-densio2).
 
 ## 2. Integrating FIA data.
 
 The inclusion of the FIA data into this study adds a considerable amount of context and scale to the localized findings from GRSM. Key findings from this portion include:
 
-1.  The size class distribution observed in the GRSM study does not appear to be reflective of a broader trend across the range of butternut (@fig-modelFIA).
+1.  The size class distribution observed in the GRSM study is somewhat reflective of a broader trend across the range of butternut (@fig-modelFIA). While the rangewide result is not as extreme as observed in GRSM, the rapidly declining small-intermediate size classes (\~5 cm to 17 cm) suggest an increasingly bimodal size class distribution.
 
-2.  Small to intermediate size classes of butternut have declined from 2000 to 2025, with most size classes declining sharply since 2016. Interestingly, similar numbers of seedlings are still being produced (). In contrast, black walnut size class distributions remained relatively stabled over the same period.
+2.  Small to intermediate size classes of butternut have declined from 2000 to 2025, with most size classes declining sharply since 2016 (@fig-modelFIA). Interestingly, similar numbers of seedlings are still being produced. In contrast, black walnut size class distributions remained relatively stable over the same period.
 
-3.  Relative to black walnut, seedling mortality has only modestly declined while small stems (2.5-7.5cm)
+3.  Relative to black walnut, seedling mortality has only modestly declined while small stems (2.5-12.5cm) have declined by greater than 50% (@fig-modelFIA).
 
-4.  
+4.  Seedling stem density slightly increased in the 2020-2025 period, similar to the observed change in GRSM.
+
+5.  Occupancy is falling nearly as fast as abundance (@fig-modelFIA3), with only 22% of butternut containing sites from 2000-2007 still containing butternut in 2020-2025 (not accounting for sites that gained buttenrut)
 
 ## 3. Overall Conclusions.
+In the Smokies, the stark shift in the size class distribution from 2010 to 2026 can be explained by a combination of general aging of mature trees (peak shifting to the right and flattening as older trees die) and a dramatic increase in seedling regeneration. The cause of the second phenomenon (increase in seedling occurrence) is unknown. An important finding is the deep trough in small to intermediate size classes, demonstrating that high seedling and sapling mortality could be creating a strong bottleneck preventing new trees from obtaining higher size classes. Alternatively, if seedling production was not occurring for a period of time (evidenced by lack of seedlings found in 2010) and then abruptly started, the observed "bottleneck" could just be a product of not enough time passing for recruitment to occur into higher size classes. Detailed investigation of seedling progression into small tree classes is needed to determine if this is the case. Evidence of high disease severity in large seedlings and saplings would provide some support for increased disease severity (and associated mortality) in these classes and the presence of a true disease related recruitment bottleneck. 
 
-Both the FIA data and the GRSM data suggest that butternut is declining, and the rate of decline appears to be increasing. However, despite this decline, seedlings are still being produced at levels close to black walnut (within sites that it occurs). The FIA data analysis shows that, when compared to black walnut mortality, increases in mortality appear to be most extreme in small size classes (0 cm up to 17.5 cm) and least extreme in medium size classes (\~ 20 cm to 40 cm). Mortality again increases at higher size classes (\> 40 cm), reflecting the shorter lifespan of butternut relative to black walnut (perhaps due to canker presence). These patterns match the size class distribution shifts seen in the Smoky Mountains. While seedlings are still being produced in some sites, a lack of
+Both the FIA data and the GRSM data suggest that butternut is declining, and the rate of decline appears to be increasing. However, despite this decline, seedlings are still being produced at levels close to black walnut (within sites that it occurs). The FIA data analysis shows that, when compared to black walnut mortality, increases in mortality appear to be most extreme in small size classes (0 cm up to 17.5 cm) and least extreme in medium size classes (\~ 20 cm to 40 cm). Mortality again increases at higher size classes (\> 40 cm), reflecting the shorter lifespan of butternut relative to black walnut (perhaps due to canker presence) (@fig-modelFIA4). These patterns match the size class distribution shifts seen in the Smoky Mountains. While seedlings are still being produced in many sites, a lack of recruitment into the sapling and small tree classes indicates that the long-term viability of the species is severely under threat.
 
 ## 4. Future Directions.
 
--a few sites are highlighted with higher levels of regeneration -a few sites are noted with management potential??? -The generalized linear models used on the GRSM data was not particularly
+Two major areas to expand and strengthen this research stand out. First, long-term demographic studies from more sites and more parts of the range of butternut should be incorporated with this data to provide a more complete picture of temporal change in regeneration, demography, and disease incidence. Second, further investigation of the causes and dynamics of the alleged "recruitment bottleneck" will be informative: is this observation a product only of changing levels of seedling production through time or is it a product of disease severity in seedlings and sapling? Studies closely investigating seedling mortality and disease progression will be necessary. 
 
 # Acknowledgements
 
