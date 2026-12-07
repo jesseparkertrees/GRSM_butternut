@@ -378,15 +378,18 @@ stopifnot(cn_max < 2^53, !anyDuplicated(db$PLOT$CN), !anyDuplicated(db$TREE$CN))
 
 The key questions I aim to address with this project include: What percentage of the trees surveyed in 2010 have died? What are the population level mortality rates and are the populations different from each other? How has the demography of these populations shifted through time (are the mean ages, approximated by DBH, different? Are the distributions of the size classes different?)? Are the health metrics (percent girdle, vigor class) that were collected in 2010 predictive of mortality? Are certain health metrics more closely correlated with mortality? Are any landscape factors (tree canopy cover, topographic wetness, etc.) correlated with the health and survival of populations?
 
-Next, I will create some tables that summarize mortality and average health and environmental metrics over each population. I will then perform ANOVA tests to determine whether mortality and health varies between populations. Using the terra and ggplot packages, I will create several plots displaying the size of populations, amount of regeneration, size class distributions, and health measures plotted in geographic space. I will create plots of the size class distributions between the two sampling events and perform a K-S test to assess if the distributions are different.
+To begin, I will create some plots and tables that summarize mortality and average health and environmental metrics over each population. Using the terra and ggplot packages, I will create several plots displaying the size of populations, amount of regeneration, size class distributions, and health measures plotted in geographic space. I will create plots of the size class distributions between the two sampling events.
 
-A variety of *t* tests will be performed to assess if paired measures of health changed between the sampling events. I will also use generalized linear models with mortality (binary variable) as the response and health and environmental variables as predictors to evaluate the relative contributions of health and environmental factors to mortality. To identify the best model, I will perform model selection using a Bayesian framework. Lastly, I will look at the densiometer data to quantify the types of light environments where seedlings are found (with the hypothesis that they will only be in high light environments).
+A variety of *t* tests will be performed to assess if paired measures of health changed between the sampling events. I will also use generalized linear models with mortality (binary variable) as the response and health and environmental variables as predictors to evaluate the relative contributions of health and environmental factors to mortality. To identify the best model, I will perform model selection using a likelihood test. Lastly, I will look at the densiometer data to quantify the types of light environments where seedlings are found (with the hypothesis that they will only be in high light environments).
 
-The output of this work will be a variety of tables, maps, and graphs adding to our limited understanding of butternut health in the Great Smoky Mountains National Park (GRSM). I will create a quarto document with all code and figures that can be used to analyze similar data collected at other sites. The results of these analyses will be shared back with resource management staff at the National Park Service to make management recommendations for the conservation of this species.
+The output of this work will be a variety of tables, maps, and graphs adding to our limited understanding of butternut health in the Great Smoky Mountains National Park (GRSM). The results of these analyses will be shared back with resource management staff at the National Park Service to make management recommendations for the conservation of this species.
 
 ## 2. Integrating FIA data. {#sec-III.2}
 
-In the second part of this study, I will integrate long-term plot data from the FIA program with our data from GRSM.
+In the second part of this study, I will integrate long-term plot data from the FIA program with our data from GRSM. The key questions of this part of the study include:
+What percentage of butternuts observed in FIA plots from 2000-2025 have died? How has the demography of butternut shifted range-wide through time? Are the distributions of the size classes changing through time? How do demographic changes and size class dependent mortality differ between butternut and black walnut (a closely related species with a similar ecological niche and biology, but not affected by the disease)? How has the abundance and occupancy of both butternut and black walnut on FIA sites changed through time?
+
+First I will plot the size class distributions of butternut and black walnut. Then, using a generalized linear mixed model with stem counts per species per plot as a response and site and site X species as random effects, I will test the likelihood of a three-way interaction term (species X size class X year) using AIC. This will help address the question: how is butternut's size class distribution changing through time relative to black walnut? I will then plot the change in site level abundance and occupancy through time and calculate a range-wide mortality level.  
 
 # IV. Results. {#sec-IV}
 
@@ -431,6 +434,17 @@ cat(sum(dat_join3_both_fil$JP_GPS_ID=="not found")) #number of these that were "
 
 ```{r}
 cat(round(((sum(dat_join3_both_fil$dead)/length(dat_join3_both_fil$dead))*100), digits=4))
+```
+
+##### What is the overall annual mortality?
+
+```{r}
+n0   <- nrow(dat_join3_both_fil)
+n_dead <- sum(dat_join3_both_fil$dead, na.rm = TRUE)
+t_yrs <- 16   # or compute from actual census dates
+
+annual_mort <- 1 - ((n0 - n_dead) / n0)^(1 / t_yrs)
+cat(round(annual_mort * 100, 4))
 ```
 
 ##### What percent of trees have died more generally (including trees that were already dead when surveyed in 2010)
@@ -2411,9 +2425,9 @@ from_yr <- 2016L          # later visit of each interval falls in from_yr:to_yr
 to_yr   <- 2026L
 
 site_mortality_df <- fates_all %>%
-  filter(species == "Butternut", YEAR >= from_yr, YEAR <= to_yr,
+  filter(species %in% c("Butternut", "Black Walnut"), YEAR >= from_yr, YEAR <= to_yr,
          is.null(target_statecds) | STATECD %in% target_statecds) %>%
-  group_by(SITE_ID, STATECD) %>%
+  group_by(species, SITE_ID, STATECD) %>%
   summarise(
     n_tree_intervals  = n(),
     n_survived        = sum(fate == "Survived"),
@@ -2431,11 +2445,12 @@ site_mortality_df <- fates_all %>%
     .groups = "drop"
   ) %>%
   filter(n_resolved > 0) %>%
-  arrange(STATECD, SITE_ID)
+  arrange(species, STATECD, SITE_ID)
 
 avg_mortality_summary <- site_mortality_df %>%
+  group_by(species) %>%                                   # NEW: one row per species
   summarise(
-    n_sites_with_bnut       = n(),
+    n_sites                 = n(),                        # renamed from n_sites_with_bnut
     total_tree_intervals    = sum(n_tree_intervals),
     mean_interval_length    = mean(exposure_yrs),
     total_died_natural      = sum(n_died_natural),
@@ -2446,14 +2461,15 @@ avg_mortality_summary <- site_mortality_df %>%
     mean_site_mort_total    = mean(pct_mort_total, na.rm = TRUE),
     mean_site_tpa_mort      = mean(tpa_mort_natural, na.rm = TRUE),
     mean_ann_mort_natural   = mean(ann_mort_natural, na.rm = TRUE),
-    pooled_ann_mort_natural = 100 * (1 - exp(-sum(n_died_natural) / sum(exposure_yrs)))
+    pooled_ann_mort_natural = 100 * (1 - exp(-sum(n_died_natural) / sum(exposure_yrs))),
+    .groups = "drop"
   )
 
-#get colonization summary
-# calculate site colonization
+# get colonization summary (unchanged logic; works per species as long as
+# model_df contains both species)
 site_colonization <- model_df %>%
   group_by(SITE_ID, species, PLT_CN, YEAR) %>%
-  summarise(present = sum(n) > 0, .groups = "drop") %>%     # one row per visit x species
+  summarise(present = sum(n) > 0, .groups = "drop") %>%
   group_by(SITE_ID, species) %>%
   arrange(YEAR, .by_group = TRUE) %>%
   summarise(
@@ -2464,12 +2480,11 @@ site_colonization <- model_df %>%
   ) %>%
   mutate(colonized = n_visits > 1 & absent_initial & present_later)
 
-
 # Table 1: mortality
 kable(
   avg_mortality_summary,
   digits = 2,
-  caption = paste0("Average Butternut (601) Mortality Across Sites (intervals ending ",
+  caption = paste0("Average Butternut (601) and Black Walnut (602) Mortality Across Sites (intervals ending ",
                    from_yr, "-", to_yr, ")")
 )
 
@@ -2491,7 +2506,6 @@ kable(
                 "Sites colonized", "% of sites colonized"),
   caption = "Sites that lacked the species at their first visit but had it at a later visit (2000-2025)"
 )
-
 ```
 
 # Conclusions.
