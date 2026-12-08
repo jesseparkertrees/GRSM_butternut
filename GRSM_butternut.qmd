@@ -1429,7 +1429,7 @@ ggplot() +
 INTERVAL_YRS <- 5L
 ANCHOR_YEAR  <- 2001L
 MAX_YEAR     <- 2025L
-BIN_W        <- 2.5    # Diameter bin width in cm
+BIN_W        <- 5    # Diameter bin width in cm
 
 # function 1 to build 5 year intervals for plotting
 build_year_intervals <- function(anchor_yr = 1998L, step_yrs = 7L, max_yr = 2026L) {
@@ -1751,6 +1751,29 @@ p_dat_long <- ggplot(dat_long_offset_df, aes(x = x_pos, y = value, group = serie
   (p_bnut     %+% (bnut_offset_df     %>% filter(bin_start >= 2.5))) /
   (p_dat_long %+% (dat_long_offset_df %>% filter(bin_start >= 2.5)))
 ) + plot_layout(heights = c(1, 1, 1))
+```
+
+#### iv. Plot with different bins {#sec-IV.2.A.iv}
+
+```{r}
+#| column: page
+#| out-width: "100%"
+#| fig-width: 14
+#| fig-height: 10
+#| label: fig-hist-FIAhist3
+#| fig-cap: "Histogram of Diameter Size Class (seedlings excluded)"
+
+p_walnut2   <- p_walnut   %+% filter(walnut_offset_df,   bin_start >= 2.5)
+p_bnut2     <- p_bnut     %+% filter(bnut_offset_df,     bin_start >= 2.5)
+p_dat_long2 <- p_dat_long %+% filter(dat_long_offset_df, bin_start >= 2.5)
+
+# the seedling/tree threshold line is meaningless once seedlings are removed
+p_walnut2$layers   <- Filter(function(l) !inherits(l$geom, "GeomVline"), p_walnut2$layers)
+p_bnut2$layers     <- Filter(function(l) !inherits(l$geom, "GeomVline"), p_bnut2$layers)
+p_dat_long2$layers <- Filter(function(l) !inherits(l$geom, "GeomVline"), p_dat_long2$layers)
+
+((p_walnut2 / p_bnut2 / p_dat_long2) + plot_layout(heights = c(1, 1, 1))) &
+  coord_cartesian(xlim = c(2.5, MAX_DBH_BIN))
 ```
 
 ### B. Do the distributions between years and between butternut and black walnut differ? {#sec-IV.2.B}
