@@ -128,7 +128,9 @@ dat_join3<-dat_join2 %>% mutate(
                                                        ifelse(canopy_pos2010 == "S", 4,NA))))
   )
 )
-dat_join3 <- dat_join3 |> mutate(seedling=as.factor(ifelse(is.na(seedling.lessThan20cm.),0,1)))
+dat_join3 <- dat_join3 |> mutate(
+  seedling=as.factor(ifelse(is.na(seedling.lessThan20cm.),0,1)),
+  epicormics2010_binary = ifelse(epicormics2010=="None", 0, ifelse(epicormics2010=="NA",NA, 1)))
 ```
 
 #### ii. Import and extract environmental data (hidden). {#sec-II.1.A.ii}
@@ -1029,6 +1031,9 @@ ggplot(df_growth, aes(x = DBH_cm_mod2010, y = dbh_growth)) +
     y = "Diameter growth (cm)"
   ) +
   theme_minimal()
+
+
+
 ```
 
 Larger trees in 2010 did not necessarily put on more diameter growth over the period than smaller trees.
@@ -1107,6 +1112,33 @@ ggplot(
 ```
 
 Individuals in dominant canopy positions also generally had less dieback than codominant (1), intermediate, or suppressed canopy positions.
+
+##### Is there a relationship between presence of epicormics and mortality?
+
+```{r}
+mo1<-glm(data=dat_join3_both_fil, dead ~ as.factor(epicormics2010_binary) , family = "binomial")
+summary(mo1)
+
+prop_dat <- dat_join3_both_fil %>%
+  filter(!is.na(epicormics2010_binary), !is.na(dead)) %>%
+  group_by(epicormics2010_binary) %>%
+  summarise(
+    n      = n(),
+    n_dead = sum(dead == 1),
+    prop   = n_dead / n,
+    lo     = binom.test(n_dead, n)$conf.int[1],
+    hi     = binom.test(n_dead, n)$conf.int[2],
+    .groups = "drop"
+  )
+
+ggplot(prop_dat, aes(x = factor(epicormics2010_binary), y = prop)) +
+  geom_col(fill = "grey60", width = 0.6) +
+  geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.15) +
+  geom_text(aes(label = paste0("n = ", n), y = hi + 0.03), size = 3.5) +
+  scale_y_continuous(limits = c(0, 1), labels = scales::percent) +
+  labs(x = "Presence of epicormic sprouts 2010 (binary)", y = "Proportion dead") +
+  theme_classic()
+```
 
 ##### Was there a shift in canopy position between the years?
 
