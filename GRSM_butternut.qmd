@@ -388,10 +388,9 @@ The output of this work will be a variety of tables, maps, and graphs adding to 
 
 ## 2. Integrating FIA data. {#sec-III.2}
 
-In the second part of this study, I will integrate long-term plot data from the FIA program with our data from GRSM. The key questions of this part of the study include:
-What percentage of butternuts observed in FIA plots from 2000-2025 have died? How has the demography of butternut shifted range-wide through time? Are the distributions of the size classes changing through time? How do demographic changes and size class dependent mortality differ between butternut and black walnut (a closely related species with a similar ecological niche and biology, but not affected by the disease)? How has the abundance and occupancy of both butternut and black walnut on FIA sites changed through time?
+In the second part of this study, I will integrate long-term plot data from the FIA program with our data from GRSM. The key questions of this part of the study include: What percentage of butternuts observed in FIA plots from 2000-2025 have died? How has the demography of butternut shifted range-wide through time? Are the distributions of the size classes changing through time? How do demographic changes and size class dependent mortality differ between butternut and black walnut (a closely related species with a similar ecological niche and biology, but not affected by the disease)? How has the abundance and occupancy of both butternut and black walnut on FIA sites changed through time?
 
-First I will plot the size class distributions of butternut and black walnut. Then, using a generalized linear mixed model with stem counts per species per plot as a response and site and site X species as random effects, I will test the likelihood of a three-way interaction term (species X size class X year) using AIC. This will help address the question: how is butternut's size class distribution changing through time relative to black walnut? I will then plot the change in site level abundance and occupancy through time and calculate a range-wide mortality level.  
+First I will plot the size class distributions of butternut and black walnut. Then, using a generalized linear mixed model with stem counts per species per plot as a response and site and site X species as random effects, I will test the likelihood of a three-way interaction term (species X size class X year) using AIC. This will help address the question: how is butternut's size class distribution changing through time relative to black walnut? I will then plot the change in site level abundance and occupancy through time and calculate a range-wide mortality level.
 
 # IV. Results. {#sec-IV}
 
@@ -1383,7 +1382,7 @@ ggplot(dat_join3 |> filter(seedling==1), aes(decio_perc_canopy_cover))+
   theme_minimal(base_size = 12)
 ```
 
-More seedlings were not found in areas with lower canopy cover. In fact, the most seedlings were found in fully closed canopy settings (likely a function of this being the most dominant condition in the Smokies). This shows that seedlings are capable of at least germinating in closed canopy environments, though perhaps they are not able to maintain growth in these environments. 
+More seedlings were not found in areas with lower canopy cover. In fact, the most seedlings were found in fully closed canopy settings (likely a function of this being the most dominant condition in the Smokies). This shows that seedlings are capable of at least germinating in closed canopy environments, though perhaps they are not able to maintain growth in these environments.
 
 ```{r}
 #| label: fig-hist-densio2
@@ -1793,14 +1792,22 @@ p_dat_long <- ggplot(dat_long_offset_df, aes(x = x_pos, y = value, group = serie
 #| fig-width: 14
 #| fig-height: 10
 #| label: fig-hist-FIAhist3
-#| fig-cap: "Histogram of Diameter Size Class (seedlings excluded)"
+#| fig-cap: "Histogram of Diameter Size Class"
 
-bin_breaks4 <- c(2.5, 7.5, 12.5, 17.5, 22.5, 27.5, 32.5, 37.5)
+bin_breaks4 <- c(0, 2.5, 7.5, 12.5, 17.5, 22.5, 27.5, 32.5, 37.5)
 MAX4        <- max(bin_breaks4)
 
 bin_tbl4 <- data.frame(bin_start = head(bin_breaks4, -1),
                        bin_end   = bin_breaks4[-1]) %>%
   mutate(bin_w = bin_end - bin_start, mid = (bin_start + bin_end) / 2)
+
+bin_labels4 <-paste0(bin_tbl4$bin_start, "-", bin_tbl4$bin_end)
+bin_labels4[1] <- "Seedlings\n(0-2.5)"
+
+x_scale4 <- scale_x_continuous(
+  breaks = bin_tbl4$mid,
+  labels = bin_labels4,
+  limits = c(0, MAX4), expand = c(0.01, 0.01))
 
 offset_new <- function(df, dbh_col, period_col, period_lvls, value_fun, bar_f = 0.64, span_f = 0.70) {
   grid <- data.frame(PERIOD = period_lvls) %>%
@@ -1836,13 +1843,9 @@ dat_long4 <- offset_new(filter(dat_long, is.finite(DBH_cm_mod), DBH_cm_mod >= 0)
                         "DBH_cm_mod", "year", dat_long_periods,
                         function(d) nrow(d))
 
-x_scale4 <- scale_x_continuous(
-  breaks = bin_tbl4$mid,
-  labels = paste0(bin_tbl4$bin_start, "-", bin_tbl4$bin_end),
-  limits = c(2.5, MAX4), expand = c(0.01, 0.01))
-
 plot4 <- function(d, pal, nm, edge, ylab, xlab = NULL, show_x = FALSE) {
   ggplot(d, aes(x = x_pos, y = value, group = series_key)) +
+    annotate("rect", xmin = 0, xmax = 2.5, ymin = -Inf, ymax = Inf, fill = "grey90", alpha = 0.5) +
     geom_col(aes(fill = series_key, width = sub_bar_w),
              color = edge, alpha = 0.92, linewidth = 0.35) +
     scale_fill_manual(name = nm, values = pal, drop = FALSE) +
@@ -1860,7 +1863,7 @@ p_walnut4 <- plot4(walnut4, walnut_palette,
                    paste0("Black Walnut (602)\n[Blue = ", INTERVAL_YRS, "-Yr Bin]"),
                    "#082046", "Mean Unadjusted TPA per\nForested Plot Visit (602)") +
   labs(title = "DBH Size Distributions: FIA Black Walnut (602), FIA Butternut (601) & GRSM Data",
-       subtitle = paste0("5 cm bins, 2.5-22.5 cm (seedlings excluded) | ", interval_label_tag)) +
+       subtitle = paste0("Seedlings (0-2.5cm) + 5 cm bins, 2.5-37.5 cm | ", interval_label_tag)) +
   theme(plot.title = element_text(face = "bold", hjust = 0.5, size = rel(1.1)))
 
 p_bnut4 <- plot4(bnut4, bnut_palette,
@@ -2065,7 +2068,7 @@ sp_cols <- c("Black Walnut" = "#2171b5", "Butternut" = "#e6550d")
 class_ranges <- data.frame(
   size_class = factor(SIZE_LEVELS, levels = SIZE_LEVELS),
   xmin = c(0, 2.5, 7.5, 12.5, 17.5, 22.5),
-  xmax = c(2.5, 7.5, 12.5, 17.5, 22.5, MAX_DBH_BIN))
+  xmax = c(2.5, 7.5, 12.5, 17.5, 22.5, MAX4))   # last class (22.5+) drawn to top of new bins
 
 slopes <- as.data.frame(confint(emtrends(fit_full2, ~ species * size_class, var = "year_c"))) %>%
   mutate(across(c(year_c.trend, asymp.LCL, asymp.UCL), ~ 100 * (exp(.x) - 1))) %>%
@@ -2079,18 +2082,17 @@ p_slope <- ggplot(slopes, aes(color = species, fill = species)) +
                linewidth = 1.6) +
   scale_color_manual(values = sp_cols, name = "Model slope\n(95% CI)") +
   scale_fill_manual(values = sp_cols, guide = "none") +
-  scale_x_continuous(limits = c(0, MAX_DBH_BIN), expand = c(0.01, 0.01)) +
+  x_scale4 +   # same bins/labels as the histogram panels (seedlings, 2.5-7.5, ...)
   scale_y_continuous(labels = function(x) paste0(x, "%")) +
   labs(x = "DBH (cm)", y = "Change per decade\n(GLMM slope)") +
   theme_minimal(base_size = 13) +
-  theme(axis.text.x = element_text(size=8),
+  theme(axis.text.x = element_text(color = "black", size = 10),
         axis.title.x = element_text(size = 9),
         axis.title.y = element_text(size = 9), 
         panel.grid.minor = element_blank())
 
-(p_walnut / p_bnut / p_slope) +
-  plot_layout(heights = c(1, 1, 0.8)) &
-  coord_cartesian(xlim = c(0, 40))
+(p_walnut4 / p_bnut4 / p_slope) +
+  plot_layout(heights = c(1, 1, 0.8))
 ```
 
 #### iii. How much is occupancy and abundance changing across sites (using a subset of sites that were revisited)? {#sec-IV.2.B.iii}
@@ -2661,13 +2663,14 @@ The inclusion of the FIA data into this study adds a considerable amount of cont
 5.  Occupancy is falling nearly as fast as abundance (@fig-modelFIA3), with only 22% of butternut containing sites from 2000-2007 still containing butternut in 2020-2025 (not accounting for sites that gained buttenrut)
 
 ## 3. Overall Conclusions.
-In the Smokies, the stark shift in the size class distribution from 2010 to 2026 can be explained by a combination of general aging of mature trees (peak shifting to the right and flattening as older trees die) and a dramatic increase in seedling regeneration. The cause of the second phenomenon (increase in seedling occurrence) is unknown. An important finding is the deep trough in small to intermediate size classes, demonstrating that high seedling and sapling mortality could be creating a strong bottleneck preventing new trees from obtaining higher size classes. Alternatively, if seedling production was not occurring for a period of time (evidenced by lack of seedlings found in 2010) and then abruptly started, the observed "bottleneck" could just be a product of not enough time passing for recruitment to occur into higher size classes. Detailed investigation of seedling progression into small tree classes is needed to determine if this is the case. Evidence of high disease severity in large seedlings and saplings would provide some support for increased disease severity (and associated mortality) in these classes and the presence of a true disease related recruitment bottleneck. 
+
+In the Smokies, the stark shift in the size class distribution from 2010 to 2026 can be explained by a combination of general aging of mature trees (peak shifting to the right and flattening as older trees die) and a dramatic increase in seedling regeneration. The cause of the second phenomenon (increase in seedling occurrence) is unknown. An important finding is the deep trough in small to intermediate size classes, demonstrating that high seedling and sapling mortality could be creating a strong bottleneck preventing new trees from obtaining higher size classes. Alternatively, if seedling production was not occurring for a period of time (evidenced by lack of seedlings found in 2010) and then abruptly started, the observed "bottleneck" could just be a product of not enough time passing for recruitment to occur into higher size classes. Detailed investigation of seedling progression into small tree classes is needed to determine if this is the case. Evidence of high disease severity in large seedlings and saplings would provide some support for increased disease severity (and associated mortality) in these classes and the presence of a true disease related recruitment bottleneck.
 
 Both the FIA data and the GRSM data suggest that butternut is declining, and the rate of decline appears to be increasing. However, despite this decline, seedlings are still being produced at levels close to black walnut (within sites that it occurs). The FIA data analysis shows that, when compared to black walnut mortality, increases in mortality appear to be most extreme in small size classes (0 cm up to 17.5 cm) and least extreme in medium size classes (\~ 20 cm to 40 cm). Mortality again increases at higher size classes (\> 40 cm), reflecting the shorter lifespan of butternut relative to black walnut (perhaps due to canker presence) (@fig-modelFIA4). These patterns match the size class distribution shifts seen in the Smoky Mountains. While seedlings are still being produced in many sites, a lack of recruitment into the sapling and small tree classes indicates that the long-term viability of the species is severely under threat.
 
 ## 4. Future Directions.
 
-Two major areas to expand and strengthen this research stand out. First, long-term demographic studies from more sites and more parts of the range of butternut should be incorporated with this data to provide a more complete picture of temporal change in regeneration, demography, and disease incidence. Second, further investigation of the causes and dynamics of the alleged "recruitment bottleneck" will be informative: is this observation a product only of changing levels of seedling production through time or is it a product of disease severity in seedlings and sapling? Studies closely investigating seedling mortality and disease progression will be necessary. 
+Two major areas to expand and strengthen this research stand out. First, long-term demographic studies from more sites and more parts of the range of butternut should be incorporated with this data to provide a more complete picture of temporal change in regeneration, demography, and disease incidence. Second, further investigation of the causes and dynamics of the alleged "recruitment bottleneck" will be informative: is this observation a product only of changing levels of seedling production through time or is it a product of disease severity in seedlings and sapling? Studies closely investigating seedling mortality and disease progression will be necessary.
 
 # Acknowledgements
 
